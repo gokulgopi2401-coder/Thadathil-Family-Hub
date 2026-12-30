@@ -416,8 +416,19 @@ async function persistChanges() {
             if (key === 'members') {
                 const prepared = await prepareRecord(item), {publicData, privateData} = splitMember(prepared), cacheKey = `members/${item.id}`;
                 if (lastSaved.get(cacheKey) !== stable({publicData, privateData})) {
-                    changes.push({key:cacheKey, ref:db.collection('familyMembers').doc(item.id), data:publicData});
-                    if (window.HUB_ROLE === 'admin') changes.push({key:`private/${item.id}`, ref:db.collection('memberPrivate').doc(item.id), data:privateData});
+                    const ref = db.collection('familyMembers').doc(item.id);
+                    if (window.HUB_ROLE === 'committee') {
+                        const current = await ref.get();
+                        if (!current.exists) throw new Error(`Family member ${item.name || item.id} is missing from the approved family records. Ask an admin to restore it.`);
+                        const currentData = current.data(), patch = {}, editable = ['name','gen','father','mother','spouse','spouseId','spouseIds','siblingIds'];
+                        editable.forEach(field => {
+                            if (Object.hasOwn(publicData, field) && stable(publicData[field]) !== stable(currentData[field])) patch[field] = publicData[field];
+                        });
+                        if (Object.keys(patch).length) changes.push({key:cacheKey, ref, data:patch, update:true});
+                    } else {
+                        changes.push({key:cacheKey, ref, data:publicData});
+                        if (window.HUB_ROLE === 'admin') changes.push({key:`private/${item.id}`, ref:db.collection('memberPrivate').doc(item.id), data:privateData});
+                    }
                 }
                 continue;
             }
@@ -436,7 +447,7 @@ async function persistChanges() {
     }
     for (let i=0; i<changes.length; i+=450) {
         const batch = db.batch();
-        changes.slice(i,i+450).forEach(change => change.delete ? batch.delete(change.ref) : batch.set(change.ref, change.data, {merge:true}));
+        changes.slice(i,i+450).forEach(change => change.delete ? batch.delete(change.ref) : change.update ? batch.update(change.ref, change.data) : batch.set(change.ref, change.data, {merge:true}));
         await batch.commit();
     }
     changes.forEach(change => change.delete ? lastSaved.delete(change.key) : lastSaved.set(change.key, stable(change.data)));
@@ -680,6 +691,8 @@ document.addEventListener('submit', e => {
     }
     const makePostCommitteeCurrent = k === 'post' && !!d.makeCurrent;
     delete d.makeCurrent;
+    if (committeeEdit && k === 'member') ['gender','ann','dob','dod','edu','job','phone','whatsapp','place','email','address','branch','marital','sibs','about','photo','sphoto'].forEach(name => delete d[name]);
+    if (committeeEdit && k === 'family') delete d.logo;
     $$('input[type="file"][data-to]', f).forEach(input => { if (input.files?.length) d[`${input.dataset.to}Path`] = ''; });
     if (k === 'family') Object.assign(S.family, d);
     else {
