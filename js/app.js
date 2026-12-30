@@ -1074,6 +1074,131 @@ function rFin() {
     $('#fin-body').innerHTML = S.fin.length ? [...S.fin].sort((a, b) => b.date.localeCompare(a.date)).map(f => `<tr><td>${fmtD(f.date)}</td><td>${f.type}</td><td>${esc(f.title)}<div class="mut">${esc(f.note)}</div></td><td>${esc(mname(f.mid))||'General'}</td><td class="${f.type==='Expense'?'out-c':'in-c'}">${f.type==='Expense'?'−':'+'}${inr(f.amt)}</td><td style="white-space:nowrap"><button class="btn g s" onclick="openDlg('fin','${f.id}')">Edit</button> <button class="btn g s d" onclick="del('fin','${f.id}')">✕</button></td></tr>`).join('') : '<tr><td colspan="6" class="mut">No entries yet.</td></tr>'
 }
 
+function excelColumn(index) {
+    let value = index + 1, name = '';
+    while (value) { const remainder = (value - 1) % 26; name = String.fromCharCode(65 + remainder) + name; value = Math.floor((value - 1) / 26); }
+    return name;
+}
+const xmlEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]));
+function makeXlsxBlob(rows, sheetName) {
+    const encoder = new TextEncoder();
+    const cellXml = (value, rowIndex, colIndex) => {
+        const ref = `${excelColumn(colIndex)}${rowIndex + 1}`;
+        return typeof value === 'number' && Number.isFinite(value)
+            ? `<c r="${ref}"><v>${value}</v></c>`
+            : `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`;
+    };
+    const sheetRows = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.map((value, colIndex) => cellXml(value, rowIndex, colIndex)).join('')}</row>`).join('');
+    const lastCell = `${excelColumn(Math.max(0, ...rows.map(row => row.length - 1)))}${Math.max(1, rows.length)}`;
+    const files = [
+        ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+        ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+        ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xmlEscape(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+        ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
+        ['xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${lastCell}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><sheetData>${sheetRows}</sheetData><autoFilter ref="A1:${lastCell}"/></worksheet>`]
+    ].map(([name, xml]) => ({name:encoder.encode(name), data:encoder.encode(xml)}));
+    const crc32 = bytes => {
+        let crc = 0xffffffff;
+        for (const byte of bytes) { crc ^= byte; for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0); }
+        return (crc ^ 0xffffffff) >>> 0;
+    };
+    const localParts = [], centralParts = [];
+    let offset = 0;
+    for (const file of files) {
+        const crc = crc32(file.data), local = new Uint8Array(30 + file.name.length), lv = new DataView(local.buffer);
+        lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0, true); lv.setUint16(8, 0, true);
+        lv.setUint16(10, 0, true); lv.setUint16(12, 0x21, true); lv.setUint32(14, crc, true);
+        lv.setUint32(18, file.data.length, true); lv.setUint32(22, file.data.length, true); lv.setUint16(26, file.name.length, true); lv.setUint16(28, 0, true);
+        local.set(file.name, 30); localParts.push(local, file.data);
+        const central = new Uint8Array(46 + file.name.length), cv = new DataView(central.buffer);
+        cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0, true); cv.setUint16(10, 0, true);
+        cv.setUint16(12, 0, true); cv.setUint16(14, 0x21, true); cv.setUint32(16, crc, true);
+        cv.setUint32(20, file.data.length, true); cv.setUint32(24, file.data.length, true); cv.setUint16(28, file.name.length, true);
+        cv.setUint16(30, 0, true); cv.setUint16(32, 0, true); cv.setUint16(34, 0, true); cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true); cv.setUint32(42, offset, true); central.set(file.name, 46); centralParts.push(central);
+        offset += local.length + file.data.length;
+    }
+    const centralSize = centralParts.reduce((total, part) => total + part.length, 0), end = new Uint8Array(22), ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true); ev.setUint16(4, 0, true); ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true); ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true); ev.setUint16(20, 0, true);
+    return new Blob([...localParts, ...centralParts, end], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function requireExportRole() {
+    if (['admin','committee'].includes(window.HUB_ROLE)) return true;
+    alert('Only administrators and committee members can export this information.');
+    return false;
+}
+// Family exports intentionally contain public names and relationships only.
+function getFamilyExportRows() {
+    const members = [...S.members].sort((a,b) => (+a.gen || 0) - (+b.gen || 0) || a.name.localeCompare(b.name));
+    return [['Member','Generation','Father','Mother','Spouse(s)'], ...members.map(member => {
+        const spouses = spousesOf(member).map(spouse => spouse.name);
+        if (member.spouse && !spouses.includes(member.spouse)) spouses.push(member.spouse);
+        return [member.name, Number(member.gen) || '', byId(member.father)?.name || '', byId(member.mother)?.name || '', spouses.join(', ')];
+    })];
+}
+function getFinanceExportRows() {
+    return [['Date','Type','Details','Meetup','Amount (INR)','Note'], ...[...S.fin].sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')))
+        .map(entry => [entry.date || '', entry.type || '', entry.title || '', mname(entry.mid) || 'General', Number(entry.amt) || 0, entry.note || ''])];
+}
+function printExport(title, body, orientation = 'portrait') {
+    const popup = window.open('', '_blank');
+    if (!popup) { alert('Allow pop-ups for this site to create the PDF.'); return; }
+    popup.document.open();
+    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${xmlEscape(title)}</title><style>
+      @page{size:${orientation};margin:14mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#162b20;margin:0}h1{font:700 25px Georgia,serif;color:#104d38;margin:0 0 6px}p{color:#5c6d62;margin:0 0 18px}.print-table{width:100%;border-collapse:collapse;font-size:11px}.print-table th,.print-table td{border:1px solid #bccbbf;padding:7px;text-align:left;vertical-align:top}.print-table th{background:#e7efe8}.tree{width:100%}.tree ul{display:block;list-style:none;margin:8px 0 0 17px;padding:0 0 0 13px;border-left:1px solid #a9b9ad}.tree>ul{margin:0;padding:0;border:0}.tree>ul>li>ul{margin:10px 0 0;padding:0;border:0}.tree li{margin:7px 0;break-inside:avoid}.couple-node{display:inline-flex;align-items:center;flex-wrap:wrap;gap:8px;padding:6px 9px;border:1px solid #b7c7ba;border-radius:8px;background:#f8faf8}.family-tree-root{display:inline-flex;flex-direction:column;padding:10px 14px;border-radius:8px;background:#104d38;color:white;font-weight:bold}.family-tree-root small{font-size:10px;font-weight:normal}.print-person{display:inline-flex;flex-direction:column;gap:2px;padding:3px 5px}.print-person small{font-size:9px;color:#5c6d62}.amp{color:#a25540;padding:0 2px}.tn-spouse{color:#5c6d62}.av{display:none!important}tr{break-inside:avoid}
+    </style></head><body><h1>${xmlEscape(title)}</h1><p>Generated ${xmlEscape(new Date().toLocaleDateString('en-IN'))} · THADATHIL Family Hub</p>${body}</body></html>`);
+    popup.document.close();
+    setTimeout(() => { popup.focus(); popup.print(); }, 350);
+}
+function safeExportTreeMarkup() {
+    const hasParent = member => Boolean(byId(member.father) || byId(member.mother));
+    const roots = S.members.filter(member => !hasParent(member)), rootIds = new Set(roots.map(member => member.id)), extraPartnerRoots = new Set();
+    roots.forEach(member => spousesOf(member).forEach(spouse => {
+        if (hasParent(spouse)) extraPartnerRoots.add(member.id);
+        else if (rootIds.has(spouse.id) && String(member.id).localeCompare(String(spouse.id)) > 0) extraPartnerRoots.add(member.id);
+    }));
+    const ordered = roots.filter(member => !extraPartnerRoots.has(member.id)).sort((a,b) => (+a.gen || 0) - (+b.gen || 0) || a.name.localeCompare(b.name));
+    const seen = new Set();
+    const node = member => {
+        if (!member || seen.has(member.id)) return '';
+        seen.add(member.id);
+        const person = `<span class="print-person"><b>${esc(member.name)}</b><small>Generation ${esc(member.gen || '')}</small></span>`;
+        const spouses = spousesOf(member).filter(spouse => !seen.has(spouse.id)).map(spouse => {
+            seen.add(spouse.id);
+            return `<span class="amp">♥</span><span class="print-person"><b>${esc(spouse.name)}</b><small>Generation ${esc(spouse.gen || '')}</small></span>`;
+        }).join('') + (member.spouse && !spousesOf(member).some(spouse => spouse.name === member.spouse) ? `<span class="amp">♥</span><span class="tn-spouse">${esc(member.spouse)}</span>` : '');
+        const children = kidsOf(member).filter(child => !seen.has(child.id));
+        return `<li><div class="couple-node">${person}${spouses}</div>${children.length ? `<ul>${children.map(node).join('')}</ul>` : ''}</li>`;
+    };
+    const nodes = ordered.map(node).join('');
+    const remaining = S.members.filter(member => !seen.has(member.id)).sort((a,b) => (+a.gen || 0) - (+b.gen || 0) || a.name.localeCompare(b.name)).map(node).join('');
+    return `<div class="tree"><ul><li><div class="family-tree-root">${esc(S.family.name || 'Our Family')}<small>${S.members.length} family members</small></div><ul>${nodes}${remaining}</ul></li></ul></div>`;
+}
+window.exportFamilyTreeXlsx = () => {
+    if (!requireExportRole()) return;
+    downloadBlob(makeXlsxBlob(getFamilyExportRows(), 'Family Tree'), 'thadathil-family-tree.xlsx');
+};
+window.exportFinanceXlsx = () => {
+    if (!requireExportRole()) return;
+    downloadBlob(makeXlsxBlob(getFinanceExportRows(), 'Finance'), 'thadathil-family-finance.xlsx');
+};
+window.exportFamilyTreePdf = () => {
+    if (!requireExportRole()) return;
+    printExport('Family Tree', safeExportTreeMarkup(), 'portrait');
+};
+window.exportFinancePdf = () => {
+    if (!requireExportRole()) return;
+    const rows = getFinanceExportRows();
+    const table = `<table class="print-table"><thead><tr>${rows[0].map(header => `<th>${esc(header)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(row => `<tr>${row.map((value,index) => `<td>${index === 4 ? 'INR ' + Number(value).toLocaleString('en-IN') : esc(value)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    printExport('Family Finance', table, 'landscape');
+};
+
 function rCel() {
     const c = celebs();
     $('#cel-list').innerHTML = c.length ? c.map(x => `<div class="card cel"><div><span class="tag">${x.kind==='birthday'?'🎂 Birthday':'💍 Anniversary'}</span><h3 style="font-size:18px;margin-top:6px">${esc(x.label)}</h3><div class="mut">${fmtD(iso(x.date))}</div>${ADMIN_MODE ? `<button class="btn g s" style="margin-top:8px" onclick="toPoster('${x.kind}','${x.m.id}')">Make poster</button>` : ''}</div><div class="days">${x.days===0?'🎉':x.days}<small>${x.days===0?'today':'days'}</small></div></div>`).join('') : empty('Add dates of birth and anniversaries to members.')

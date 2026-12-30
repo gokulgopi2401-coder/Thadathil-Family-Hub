@@ -1987,6 +1987,7 @@ body:not(.admin-mode) .p-cel { display: none !important; }
 .approval-row select { max-width:130px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
 body.committee-mode .admin-only-feature { display:none !important; }
 body.committee-mode .family-editor-action { display:inline-flex !important; }
+body:not(.admin-mode):not(.committee-mode) .admin-committee-feature { display:none !important; }
 @media(max-width:600px) { .auth-gate { padding:14px; }.auth-card { border-radius:18px; }.approval-row { flex-wrap:wrap; }.approval-row span { flex:1 1 100%; } }
 body.committee-mode #p-home .p-fin { display:none !important; }
 body.committee-mode #p-fin [onclick*="openDlg"],
