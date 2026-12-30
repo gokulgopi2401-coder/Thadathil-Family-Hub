@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   deploy:
+    if: ${{ vars.FIREBASE_PROJECT_ID != '' && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.FIREBASE_DEPLOY_SERVICE_ACCOUNT != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
