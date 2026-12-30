@@ -40,7 +40,7 @@ service cloud.firestore {
       allow read: if approved();
       allow create, delete: if admin();
       allow update: if admin() || (committee()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','gen','father','mother','spouse','spouseId','spouseIds']));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','gen','father','mother','spouse','spouseId','spouseIds','siblingIds']));
     }
     match /memberPrivate/{doc=**} {
       allow read, write: if admin();

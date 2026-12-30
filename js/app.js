@@ -76,7 +76,7 @@ const DOC_COLLECTIONS = {members:'familyMembers', committees:'committees', posts
 const PRIVATE_MEMBER_FIELDS = ['gender','ann','dob','dod','annRaw','dobRaw','dodRaw','csvRow','edu','job','phone','whatsapp','place','email','address','branch','marital','sibs','about'];
 function splitMember(record) {
     const publicData = {};
-    for (const key of ['name','gen','father','mother','spouse','spouseId','spouseIds','photo','photoPath','sphoto','sphotoPath']) {
+    for (const key of ['name','gen','father','mother','spouse','spouseId','spouseIds','siblingIds','photo','photoPath','sphoto','sphotoPath']) {
         if (record[key] !== undefined) publicData[key] = record[key];
     }
     const privateData = {};
@@ -564,6 +564,11 @@ function openDlg(k, id) {
     const it = k === 'family' ? S.family : id ? S[COL[k]].find(x => x.id === id) : {};
     const selectedSpouseIds = Array.isArray(it.spouseIds) && it.spouseIds.length ? it.spouseIds : (it.spouseId ? [it.spouseId] : []);
     const selectedChildIds = k === 'member' && it.id ? kidsOf(it).map(child => child.id) : [];
+    const legacySiblingNames = String(it.sibs || '').split(',').map(name => name.trim().toLocaleLowerCase()).filter(Boolean);
+    const selectedSiblingIds = k === 'member' && it.id ? [...new Set([
+        ...siblingsOf(it).map(sibling => sibling.id),
+        ...S.members.filter(sibling => sibling.id !== it.id && legacySiblingNames.includes(String(sibling.name || '').trim().toLocaleLowerCase())).map(sibling => sibling.id)
+    ])] : [];
     const spousePicker = $('#spouse-picker', f);
     if (spousePicker) {
         spousePicker.innerHTML = SRC.members().filter(([memberId]) => !(id && memberId === id)).map(([memberId, label]) =>
@@ -580,10 +585,17 @@ function openDlg(k, id) {
         const roleSelect = f.elements.namedItem('childParentRole');
         if (roleSelect) roleSelect.value = role;
     }
+    const siblingsPicker = $('#siblings-picker', f);
+    if (siblingsPicker) {
+        siblingsPicker.innerHTML = SRC.members().filter(([memberId]) => !(id && memberId === id)).map(([memberId, label]) =>
+            `<label class="siblings-option"><input type="checkbox" name="siblingIds" value="${esc(memberId)}" ${selectedSiblingIds.includes(memberId) ? 'checked' : ''}><span>${esc(label)}</span></label>`
+        ).join('') || '<p class="mut">Add family member records before linking siblings.</p>';
+    }
     for (const el of f.elements) {
         if (!el.name) continue;
         if (el.name === 'spouseIds') el.checked = selectedSpouseIds.includes(el.value);
         else if (el.name === 'childIds') el.checked = selectedChildIds.includes(el.value);
+        else if (el.name === 'siblingIds') el.checked = selectedSiblingIds.includes(el.value);
         else if (el.type === 'checkbox') el.checked = !!it[el.name];
         else el.value = it[el.name] ?? (el.tagName === 'SELECT' ? el.value : '')
     }
@@ -617,10 +629,10 @@ document.addEventListener('click', e => {
     if (e.target.matches('[data-close]')) e.target.closest('dialog').close()
 });
 document.addEventListener('input', e => {
-    if (!['spouse-search','children-search'].includes(e.target.id)) return;
+    if (!['spouse-search','children-search','siblings-search'].includes(e.target.id)) return;
     const query = e.target.value.trim().toLowerCase();
-    const selector = e.target.id === 'spouse-search' ? '.spouse-option' : '.children-option';
-    const container = e.target.id === 'spouse-search' ? $('#spouse-picker') : $('#children-picker');
+    const selector = e.target.id === 'spouse-search' ? '.spouse-option' : e.target.id === 'children-search' ? '.children-option' : '.siblings-option';
+    const container = e.target.id === 'spouse-search' ? $('#spouse-picker') : e.target.id === 'children-search' ? $('#children-picker') : $('#siblings-picker');
     $$(selector, container).forEach(option => {
         option.hidden = !option.textContent.toLowerCase().includes(query);
     });
@@ -660,6 +672,10 @@ document.addEventListener('submit', e => {
             if (el.checked) (d.childIds ||= []).push(el.value);
             continue;
         }
+        if (el.name === 'siblingIds') {
+            if (el.checked) (d.siblingIds ||= []).push(el.value);
+            continue;
+        }
         d[el.name] = el.type === 'checkbox' ? el.checked : (el.tagName === 'SELECT' && el.multiple ? [...el.selectedOptions].map(option => option.value).filter(Boolean) : el.value)
     }
     const makePostCommitteeCurrent = k === 'post' && !!d.makeCurrent;
@@ -674,10 +690,13 @@ document.addEventListener('submit', e => {
         const selectedSpouseIds = k === 'member' ? (Array.isArray(d.spouseIds) ? d.spouseIds : []) : null;
         const previousSpouseIds = k === 'member' && id ? linkedSpouseIds(byId(id)) : [];
         const selectedChildIds = k === 'member' ? (Array.isArray(d.childIds) ? d.childIds : []) : null;
+        const selectedSiblingIds = k === 'member' ? (Array.isArray(d.siblingIds) ? d.siblingIds : []) : null;
         const parentRole = d.childParentRole === 'mother' ? 'mother' : 'father';
         const previousChildIds = k === 'member' && id ? kidsOf(byId(id)).map(child => child.id) : [];
+        const previousSiblingIds = k === 'member' && id && Array.isArray(byId(id)?.siblingIds) ? [...byId(id).siblingIds] : [];
         delete d.childIds;
         delete d.childParentRole;
+        delete d.siblingIds;
         if (id) {
             it = arr.find(x => x.id === id);
             if (!it) return;
@@ -692,6 +711,7 @@ document.addEventListener('submit', e => {
         if (k === 'member') {
             syncSpouseLinks(it, selectedSpouseIds, previousSpouseIds);
             syncChildLinks(it, selectedChildIds, previousChildIds, parentRole);
+            syncSiblingLinks(it, selectedSiblingIds, previousSiblingIds);
         }
         if (k === 'post' && makePostCommitteeCurrent) {
             const selectedCommittee = S.committees.find(committee => committee.id === it.cid);
@@ -965,6 +985,29 @@ function kidsOf(m) {
     return S.members.filter(c => c.id !== m.id && (c.father === m.id || c.mother === m.id));
 }
 
+function siblingsOf(m) {
+    if (!m) return [];
+    const ids = new Set(Array.isArray(m.siblingIds) ? m.siblingIds : []);
+    S.members.forEach(other => {
+        if (other.id !== m.id && ((m.father && other.father === m.father) || (m.mother && other.mother === m.mother))) ids.add(other.id);
+    });
+    return [...ids].filter(id => id !== m.id).map(byId).filter(Boolean);
+}
+
+function syncSiblingLinks(member, selectedIds, previousIds = []) {
+    const nextIds = [...new Set((selectedIds || []).filter(siblingId => siblingId && siblingId !== member.id && !!byId(siblingId)))];
+    const oldIds = [...new Set([...(previousIds || []), ...(Array.isArray(member.siblingIds) ? member.siblingIds : [])])];
+    oldIds.filter(siblingId => !nextIds.includes(siblingId)).forEach(siblingId => {
+        const sibling = byId(siblingId);
+        if (sibling) sibling.siblingIds = (Array.isArray(sibling.siblingIds) ? sibling.siblingIds : []).filter(id => id !== member.id);
+    });
+    member.siblingIds = nextIds;
+    nextIds.forEach(siblingId => {
+        const sibling = byId(siblingId);
+        if (sibling) sibling.siblingIds = [...new Set([...(Array.isArray(sibling.siblingIds) ? sibling.siblingIds : []), member.id])];
+    });
+}
+
 function syncChildLinks(member, selectedIds, previousIds = [], parentRole = 'father') {
     const nextIds = [...new Set((selectedIds || []).filter(childId => childId && childId !== member.id && !!byId(childId)))];
     const oldIds = [...new Set([...(previousIds || []), ...kidsOf(member).map(child => child.id)])];
@@ -1069,7 +1112,7 @@ function rProfile() {
     const f = byId(m.father), mo = byId(m.mother), spouses = spousesOf(m);
     const ch = list => list.map(x => `<a class="chip" href="#" onclick="go('profile','${x.id}');return false">${esc(x.name)}</a>`).join('') || '—';
     const gp = [[f && byId(f.father),'Paternal grandfather'],[f && byId(f.mother),'Paternal grandmother'],[mo && byId(mo.father),'Maternal grandfather'],[mo && byId(mo.mother),'Maternal grandmother']].filter(x => x[0]);
-    const sib = S.members.filter(x => x.id !== m.id && ((m.father && x.father === m.father) || (m.mother && x.mother === m.mother)));
+    const sib = siblingsOf(m);
     const kids = kidsOf(m), grandkids = kids.flatMap(k => kidsOf(k)).filter((x,i,a) => a.findIndex(y => y.id === x.id) === i);
     const dl = (label, value) => value ? `<div><small>${label}</small><b>${value}</b></div>` : '';
     const personal = ADMIN_MODE ? `<div class="card dl profile-details" style="margin-top:16px">${dl('Date of birth',fmtD(m.dob))}${dl('DOB entry needing review',esc(m.dobRaw))}${dl('Age / lifespan',m.dob ? (m.dod ? 'Lived '+age(m)+' years' : 'Age '+age(m)) : '')}${dl('Date of death',fmtD(m.dod))}${dl('Death date entry needing review',esc(m.dodRaw))}${dl('Gender',esc(m.gender))}${dl('Marital status',esc(m.marital))}${dl('Education',esc(m.edu))}${dl('Occupation',esc(m.job))}${dl('Phone',esc(m.phone))}${dl('WhatsApp',esc(m.whatsapp))}${dl('Email',esc(m.email))}${dl('Place',esc(m.place))}${dl('Full address',esc(m.address))}${dl('Family branch',esc(m.branch))}${dl('Wedding anniversary',fmtD(m.ann))}${dl('Anniversary entry needing review',esc(m.annRaw))}${dl('Other sibling details',esc(m.sibs))}</div>` : '';

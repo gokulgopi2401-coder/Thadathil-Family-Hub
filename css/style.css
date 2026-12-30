@@ -1915,13 +1915,20 @@ body:not(.admin-mode) .p-cel { display: none !important; }
 .children-option[hidden] { display: none; }
 .children-option input { width: auto; flex: 0 0 auto; }
 .children-option span { overflow-wrap: anywhere; font-weight: 500; }
+.sibling-field { display: grid; gap: 8px; }
+.sibling-field .field-label { font-weight: 700; color: var(--ink); }
+.siblings-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; max-height: 190px; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.siblings-option { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 8px; border-radius: 8px; background: var(--bg); cursor: pointer; }
+.siblings-option[hidden] { display: none; }
+.siblings-option input { width: auto; flex: 0 0 auto; }
+.siblings-option span { overflow-wrap: anywhere; font-weight: 500; }
 .spouse-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; max-height: 190px; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .spouse-option { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 8px; border-radius: 8px; background: var(--bg); cursor: pointer; }
 .spouse-option[hidden] { display: none; }
 .spouse-option input { width: auto; flex: 0 0 auto; }
 .spouse-option span { overflow-wrap: anywhere; font-weight: 500; }
 .spouse-field > small { line-height: 1.45; }
-@media (max-width: 640px) { .spouse-picker, .children-picker { grid-template-columns: 1fr; max-height: 220px; } }
+@media (max-width: 640px) { .spouse-picker, .children-picker, .siblings-picker { grid-template-columns: 1fr; max-height: 220px; } }
 
 /* Firebase membership sign-in and approval UI */
 .auth-gate { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; overflow: auto; padding: 24px; background: radial-gradient(circle at 12% 10%, rgba(240,165,0,.12), transparent 32%), linear-gradient(135deg,#0b3528,#102b23 58%,#1b4736); }
