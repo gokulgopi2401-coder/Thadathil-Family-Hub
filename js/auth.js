@@ -22,7 +22,7 @@
     if (finance) finance.hidden = !['admin', 'committee'].includes(role);
     const label = $('#admin-access');
     if (role !== 'admin') { const panel = $('#approval-panel'); if (panel) { panel.hidden = true; panel.replaceChildren(); } }
-    if (label) label.textContent = role === 'admin' ? 'Admin · Logout' : role === 'committee' ? 'Committee · Logout' : 'Sign in';
+    if (label) label.textContent = role === 'admin' ? 'Admin · Logout' : role === 'committee' ? 'Committee · Logout' : role === 'member' ? 'Member · Logout' : 'Sign in';
   };
 
   async function onAuth(user) {
