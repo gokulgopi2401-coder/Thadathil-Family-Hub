@@ -436,7 +436,7 @@ async function persistChanges() {
     }
     for (let i=0; i<changes.length; i+=450) {
         const batch = db.batch();
-        changes.slice(i,i+450).forEach(change => change.delete ? batch.delete(change.ref) : batch.set(change.ref, change.data));
+        changes.slice(i,i+450).forEach(change => change.delete ? batch.delete(change.ref) : batch.set(change.ref, change.data, {merge:true}));
         await batch.commit();
     }
     changes.forEach(change => change.delete ? lastSaved.delete(change.key) : lastSaved.set(change.key, stable(change.data)));
@@ -447,7 +447,11 @@ async function persistChanges() {
     legacyMemberIds.clear();
 }
 function save() {
-    saving = saving.then(persistChanges).catch(error => { console.error('Could not save family hub data', error); alert('Your changes could not be saved. Check your connection and Firebase permissions, then try again.'); });
+    saving = saving.then(persistChanges).catch(error => {
+        console.error('Could not save family hub data', error);
+        const detail = error?.code ? `${error.code}: ${error.message || 'Firebase rejected the write.'}` : (error?.message || 'Check your connection and Firebase permissions.');
+        alert(`Your changes could not be saved. ${detail}`);
+    });
     return saving;
 }
 
