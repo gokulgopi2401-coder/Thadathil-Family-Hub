@@ -16,7 +16,7 @@ The app loads shared records from Firestore after it verifies the signed-in prof
 
 1. Create a Firebase project and register a Web App.
 2. Enable Authentication with Email/Password.
-3. Create a Cloud Firestore database and a Cloud Storage bucket.
+3. Create a Cloud Firestore database. Creating a Firebase Storage bucket currently requires Blaze billing. Storage remains disabled in the public app until that is authorized and a bucket is created.
 4. Copy that Web App's config into `firebase-config.js`. Firebase web config is public; rules protect the data.
 5. Install the Firebase CLI, log in, and select the project from this folder:
 
@@ -26,7 +26,7 @@ The app loads shared records from Firestore after it verifies the signed-in prof
    firebase use --add
    ```
 
-6. Apply bucket CORS so the authenticated Storage SDK can read image bytes in the browser. Replace the project ID and add any custom Hosting domains in the origins list:
+6. If Storage is enabled, apply bucket CORS so the authenticated Storage SDK can read image bytes in the browser. Replace the project ID and add any custom Hosting domains in the origins list:
 
    ```json
    [{"origin":["http://localhost:5000","http://127.0.0.1:5000","https://PROJECT_ID.web.app","https://PROJECT_ID.firebaseapp.com"],"method":["GET","POST","PUT","DELETE","HEAD"],"responseHeader":["Content-Type","Authorization","x-goog-resumable"],"maxAgeSeconds":3600}]
@@ -85,7 +85,7 @@ The workflow in `.github/workflows/firebase-hosting.yml` deploys the live Hostin
 1. Create or choose a GitHub repository and push this project to its `main` branch.
 2. Create the family Firebase project and configure Hosting, Auth, Firestore, Storage and the real Web App settings.
 3. Configure Google Workload Identity Federation to trust this repository and allow a dedicated deploy service account to deploy Firebase Hosting. Add these GitHub repository variables: `FIREBASE_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER` (full provider resource name), and `FIREBASE_DEPLOY_SERVICE_ACCOUNT` (service account email).
-4. Deploy Firestore and Storage rules separately from an authorized local Firebase CLI session with `firebase deploy --only firestore:rules,storage`.
+4. Deploy Firestore rules separately from an authorized local Firebase CLI session with `firebase deploy --only firestore:rules`. Deploy Storage rules with `firebase deploy --only storage` after the bucket exists.
 
 This workflow uses keyless GitHub Actions authentication. It does not put a service-account JSON key in the repository. It deploys Hosting only; it does not deploy rules or modify Auth users. It intentionally skips PR preview sites because Firebase Hosting previews use the project's real backend resources.
 

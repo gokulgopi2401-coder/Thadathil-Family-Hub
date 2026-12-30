@@ -158,6 +158,7 @@
     db.useEmulator('127.0.0.1', 8080);
     firebase.storage().useEmulator('127.0.0.1', 9199);
   }
+  if (!window.FIREBASE_STORAGE_ENABLED) document.querySelectorAll('input[type="file"]').forEach(input => { input.disabled = true; });
   window.HUB_DB = db;
   auth.onAuthStateChanged(onAuth);
 })();

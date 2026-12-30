@@ -71,7 +71,7 @@ const LEGACY_KEY = 'thadathil_hub_v2';
 const DOC_COLLECTIONS = {members:'members', committees:'committees', posts:'posts', meetups:'meetups', programs:'programs', fin:'finance', gallery:'gallery'};
 const toDataUrl = blob => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
 async function resolvePhoto(value) {
-    if (!value || /^data:|^blob:|^https?:/.test(value)) return value || '';
+    if (!value || /^data:|^blob:|^https?:/.test(value) || !window.FIREBASE_STORAGE_ENABLED) return value || '';
     try {
         const blob = await firebase.storage().ref(value).getBlob();
         return toDataUrl(blob);
@@ -85,6 +85,7 @@ async function prepareRecord(record) {
     for (const key of ['photo','sphoto','logo','banner']) {
         const pathKey = `${key}Path`;
         if (copy[key] && copy[key].startsWith('data:')) {
+            if (!window.FIREBASE_STORAGE_ENABLED) throw new Error('Photo storage is not enabled for the live Firebase project yet.');
             let path = copy[pathKey];
             if (!path) {
                 const blob = await (await fetch(copy[key])).blob();
@@ -697,6 +698,8 @@ function rCel() {
 }
 
 function rGallery() {
+    const notice = $('#gallery-storage-notice');
+    if (notice) notice.hidden = !!window.FIREBASE_STORAGE_ENABLED;
     const sel = $('#gal-f'),
         v = sel.value,
         al = [...new Set(S.gallery.map(g => g.album))];

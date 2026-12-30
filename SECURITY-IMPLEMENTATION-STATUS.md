@@ -5,7 +5,7 @@
 - Firebase Email/Password sign-in, pending registration, password reset and admin approval UI.
 - Approved-user check before Firestore family data is loaded; in-memory family data is cleared on sign-out.
 - Firestore-backed family, member, committee, post, meetup, program, gallery and finance records.
-- Firebase Storage-backed family and gallery photos. Photo bytes are read through the authenticated Storage SDK rather than saved as public download URLs.
+- Firebase Storage photo flow is implemented and emulator-ready. Production uploads are disabled until billing is authorized and the live bucket exists; photo reads use the authenticated Storage SDK rather than public download URLs.
 - Firestore rules restrict family content to approved reads and admin writes; finance access is restricted to approved committee members and admins.
 - Storage rules restrict reads to approved members and uploads to admins.
 - Hosting security headers and static asset cache headers.

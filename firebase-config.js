@@ -2,6 +2,8 @@
    This config is public by design; protect data with Firebase Security Rules, not API-key secrecy. */
 const localHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
 window.USE_FIREBASE_EMULATORS = localHost;
+// Production Storage stays off until the project owner enables billing and creates its bucket.
+window.FIREBASE_STORAGE_ENABLED = localHost;
 window.FIREBASE_CONFIG = localHost ? {
   // Local-only demo settings. Firebase emulators do not use production credentials.
   apiKey: 'demo-api-key',

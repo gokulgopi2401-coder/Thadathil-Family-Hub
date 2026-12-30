@@ -467,7 +467,8 @@
                     <button class="btn" onclick="openDlg('gallery')">+ Add photo</button>
                 </div>
             </div>
-            <p class="mut" style="margin-top:-8px">Family photos are stored privately. Only approved family members can view them.</p>
+            <p id="gallery-storage-notice" class="auth-message" hidden>Private photo storage is available locally. It is not enabled on the live project yet; ask the project owner to enable Firebase Storage before uploading family photos.</p>
+            <p class="mut" style="margin-top:-8px">When private photo storage is enabled, only approved family members can view photos.</p>
             <div class="grid" id="gal-list"></div>
         </section>
 
