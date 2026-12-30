@@ -532,7 +532,7 @@ window.addEventListener('hashchange', () => {
 const SRC = {
     members: () => [...S.members].sort((a, b) => (a.gen - b.gen) || a.name.localeCompare(b.name)).map(m => [m.id, `${m.name} (G${m.gen})`]),
     meetups: () => S.meetups.map(m => [m.id, m.title]),
-    committees: () => S.committees.map(c => [c.id, c.name])
+    committees: () => [...S.committees].sort((a, b) => Number(!!b.cur) - Number(!!a.cur) || a.name.localeCompare(b.name)).map(c => [c.id, `${c.name}${c.cur ? ' (Current)' : ''}`])
 };
 
 function openDlg(k, id) {
@@ -545,6 +545,10 @@ function openDlg(k, id) {
         const blank = !s.multiple && s.dataset.blank !== undefined ? `<option value="">${s.dataset.blank}</option>` : '';
         s.innerHTML = blank + opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
     });
+    if (k === 'post' && !id) {
+        const current = S.committees.find(committee => committee.cur);
+        if (current) $('select[name="cid"]', f).value = current.id;
+    }
     $$('datalist', f).forEach(l => {
         const values = l.id === 'dl-mem' ? S.members.map(m => m.name) : l.id === 'dl-committee-roles' ? [...new Set(STANDARD_COMMITTEE_ROLES)] : [...new Set(S.gallery.map(g => g.album))];
         l.innerHTML = values.map(v => `<option value="${esc(v)}">`).join('');
@@ -626,9 +630,12 @@ document.addEventListener('submit', e => {
             arr.push(it)
         }
         if (k === 'member') syncSpouseLinks(it, selectedSpouseIds, previousSpouseIds);
-        if (k === 'committee' && it.cur) S.committees.forEach(c => {
-            if (c !== it) c.cur = false
-        })
+        if (k === 'committee' && it.cur) {
+            S.committees.forEach(c => { if (c !== it) c.cur = false; });
+            if (!S.posts.some(post => post.cid === it.id)) {
+                STANDARD_COMMITTEE_ROLES.forEach((role, index) => S.posts.push({id:uid(), cid:it.id, role, person:'', phone:'', order:index + 1}));
+            }
+        }
     }
     save();
     f.closest('dialog').close();
@@ -657,11 +664,36 @@ function addStandardCommitteePosts() {
     if (window.HUB_ROLE !== 'admin') return alert('Administrator access is required to add committee posts.');
     const current = S.committees.find(c => c.cur);
     if (!current) return alert('Create a committee and mark it current first.');
-    const existing = S.posts.filter(post => post.cid === current.id).length;
-    if (existing && !confirm(`This committee already has ${existing} post(s). Add all six standard posts anyway?`)) return;
-    STANDARD_COMMITTEE_ROLES.forEach((role, index) => S.posts.push({id:uid(), cid:current.id, role, person:'', phone:'', order:index + 1}));
+    const existingCounts = new Map();
+    S.posts.filter(post => post.cid === current.id).forEach(post => {
+        const role = String(post.role || '').trim().toLowerCase();
+        existingCounts.set(role, (existingCounts.get(role) || 0) + 1);
+    });
+    const neededCounts = new Map();
+    STANDARD_COMMITTEE_ROLES.forEach(role => neededCounts.set(role.toLowerCase(), (neededCounts.get(role.toLowerCase()) || 0) + 1));
+    const added = [];
+    for (const role of STANDARD_COMMITTEE_ROLES) {
+        const key = role.toLowerCase(), currentCount = existingCounts.get(key) || 0, neededCount = neededCounts.get(key) || 0;
+        if (currentCount < neededCount) {
+            const order = S.posts.filter(post => post.cid === current.id).reduce((max, post) => Math.max(max, Number(post.order) || 0), 0) + 1;
+            S.posts.push({id:uid(), cid:current.id, role, person:'', phone:'', order});
+            existingCounts.set(key, currentCount + 1);
+            added.push(role);
+        }
+    }
+    if (!added.length) return alert('All six standard committee positions already exist. Edit a post to assign its member.');
     save();
     renderAll();
+}
+
+function openCommitteePost(id) {
+    if (!ADMIN_MODE) return alert('Administrator access is required to add committee posts.');
+    if (!S.committees.length) {
+        alert('Create and save a committee first. Mark it as current to start with the six standard positions.');
+        openDlg('committee');
+        return;
+    }
+    openDlg('post', id);
 }
 
 function shrink(file, max, q, sq) {
@@ -963,7 +995,7 @@ function comBlock(c) {
 function rCommittee() {
     const cur = S.committees.filter(c => c.cur),
         prev = S.committees.filter(c => !c.cur);
-    const standardPreview = `<div class="card"><h3>Standard committee positions</h3><p class="mut">These positions appear as unassigned until an admin saves the current committee and adds names.</p><div class="grid">${STANDARD_COMMITTEE_ROLES.map(role => `<div class="card role"><h3>${esc(role)}</h3><p class="mut">Not assigned</p></div>`).join('')}</div></div>`;
+    const standardPreview = `<div class="card"><h3>Standard committee positions</h3><p class="mut">Create and save a committee marked as current. The six standard positions will be added automatically, then you can edit each post to assign a person.</p><div class="acts"><button class="btn" onclick="openDlg('committee')">+ Create current committee</button></div><div class="grid">${STANDARD_COMMITTEE_ROLES.map(role => `<div class="card role"><h3>${esc(role)}</h3><p class="mut">Not assigned</p></div>`).join('')}</div></div>`;
     $('#com-cur').innerHTML = cur.length ? cur.map(c => `<div class="card cur">${comBlock(c)}</div>`).join('') : `${empty('No current committee has been saved yet.')}${standardPreview}`;
     $('#com-prev').innerHTML = prev.length ? prev.map(c => `<details class="card"><summary>${esc(c.name)} <span class="mut">${esc(c.term)} · ${S.posts.filter(p=>p.cid===c.id).length} posts</span></summary>${comBlock(c)}</details>`).join('') : '<p class="mut">Older committees (1st, 2nd...) appear here.</p>'
 }

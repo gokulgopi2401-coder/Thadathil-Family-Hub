@@ -372,8 +372,8 @@
                 <h2>Committee</h2>
                 <div class="acts" style="margin:0">
                     <button class="btn g" onclick="openDlg('committee')">+ New committee</button>
-                    <button class="btn" onclick="openDlg('post')">+ Add post</button>
-                    <button class="btn g admin-only-feature" onclick="addStandardCommitteePosts()">+ Add 6 standard posts</button>
+                    <button class="btn" onclick="openCommitteePost()">+ Add post</button>
+                    <button class="btn g admin-only-feature" onclick="addStandardCommitteePosts()">+ Add missing standard posts</button>
                 </div>
             </div>
             <div id="com-cur"></div>
@@ -677,7 +677,7 @@
             <input type="hidden" name="id">
             <div class="fg">
                 <label class="w">Committee
-                    <select name="cid" data-src="committees" required></select>
+                    <select name="cid" data-src="committees" data-blank="Select a committee" required></select>
                 </label>
                 <label>Post
                     <input name="role" list="dl-committee-roles" required placeholder="President, Vice President...">
@@ -861,7 +861,7 @@
     <script src="firebase-config.js"></script>
     <script src="js/family-tree-seed.js?v=tree-links-1"></script>
     <script src="js/auth.js?v=tree-links-1"></script>
-    <script src="js/app.js?v=family-mobile-tree-1"></script>
+    <script src="js/app.js?v=committee-current-post-1"></script>
 </body>
 
 </html>
