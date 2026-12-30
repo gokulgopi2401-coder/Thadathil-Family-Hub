@@ -95,10 +95,11 @@
       const legacyMembers = window.getLegacyMemberCount?.() || 0;
       const secureMembers = legacyMembers ? `<section class="legacy-import"><h3>Secure existing family records</h3><p>${legacyMembers} legacy profile(s) still need to be copied into family-visible and admin-only collections. Their old records remain admin-only.</p><button class="btn g s" data-secure-members>Move profiles into secure collections</button></section>` : '';
       const csvImport = '<section class="legacy-import"><h3>Import family details from CSV</h3><p>Names and generation are visible to approved family accounts. Phone numbers, WhatsApp numbers, dates, and occupation are stored in the admin-only collection. New profiles will have no parent or spouse links until those mappings are supplied.</p><label>Choose CSV file <input id="family-csv-file" type="file" accept=".csv,text/csv"></label><div class="acts"><button class="btn g s" data-preview-family-csv>Preview and validate</button><button class="btn s" data-import-family-csv hidden disabled>Import into Firestore</button></div><p id="family-csv-summary" class="mut" aria-live="polite"></p></section>';
+      const treeLinksImport = '<section class="legacy-import"><h3>Connect the family tree</h3><p>Preview the clear spouse and parent links from the family diagram, matched by validated CSV source row. Unclear parent links stay untouched.</p><div class="acts"><button class="btn g s" data-preview-tree-links>Preview diagram links</button><button class="btn s" data-import-tree-links hidden disabled>Apply relationships</button></div><p id="tree-links-summary" class="mut" aria-live="polite"></p></section>';
       let legacyAvailable = false;
       try { legacyAvailable = !!localStorage.getItem('thadathil_hub_v2') && window.canImportLegacyHubData?.(); } catch (e) {}
       const migration = legacyAvailable ? '<section class="legacy-import"><h3>Browser data found</h3><p>Import this browser’s older family records if this Firestore hub is still empty. Public Drive-only gallery links are skipped.</p><button class="btn g s" data-import-legacy>Import legacy data</button></section>' : '';
-      panel.innerHTML = `<h3>Membership requests (${snap.size})</h3>${requests}<h3 style="margin-top:24px">Manage approved users (${managed.length})</h3>${userRows || '<p>No other approved users to manage.</p>'}${secureMembers}${csvImport}${migration}`;
+      panel.innerHTML = `<h3>Membership requests (${snap.size})</h3>${requests}<h3 style="margin-top:24px">Manage approved users (${managed.length})</h3>${userRows || '<p>No other approved users to manage.</p>'}${secureMembers}${csvImport}${treeLinksImport}${migration}`;
     } catch (e) { panel.hidden = false; panel.textContent = 'Unable to load membership requests. Check admin permissions and Firestore rules.'; }
   }
   const safe = (s) => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,6 +140,35 @@
     }
   });
   $('#approval-panel')?.addEventListener('click', async e => {
+    if (e.target.closest('[data-preview-tree-links]')) {
+      const summary = $('#tree-links-summary'), importButton = $('[data-import-tree-links]');
+      try {
+        const result = window.previewFamilyTreeLinks();
+        if (result.errors.length) {
+          summary.textContent = `Import blocked: ${result.errors.join(' ')}`;
+          importButton.hidden = true; importButton.disabled = true;
+        } else {
+          summary.textContent = `${result.spousePairs} spouse pairs and ${result.linkedChildren} parent-to-child links are ready. Unclear diagram links remain unchanged.`;
+          importButton.hidden = false; importButton.disabled = false;
+          importButton.dataset.spouses = String(result.spousePairs);
+          importButton.dataset.children = String(result.linkedChildren);
+        }
+      } catch (error) {
+        summary.textContent = error.message || 'Could not preview the family tree links.';
+        importButton.hidden = true; importButton.disabled = true;
+      }
+      return;
+    }
+    if (e.target.closest('[data-import-tree-links]')) {
+      const button = e.target.closest('[data-import-tree-links]'), summary = $('#tree-links-summary');
+      if (!confirm(`Apply ${button.dataset.spouses} spouse pairs and ${button.dataset.children} parent-to-child links to Firestore?`)) return;
+      try {
+        const result = await window.commitFamilyTreeLinks();
+        summary.textContent = `Tree links saved: ${result.spousePairs} spouse pairs and ${result.linkedChildren} parent-to-child links.`;
+        button.hidden = true; button.disabled = true;
+      } catch (error) { summary.textContent = `Could not save tree links: ${error.message || error}`; }
+      return;
+    }
     if (e.target.closest('[data-preview-family-csv]')) {
       const file = $('#family-csv-file')?.files?.[0], summary = $('#family-csv-summary'), importButton = $('[data-import-family-csv]');
       if (!file) { summary.textContent = 'Choose a CSV file first.'; importButton.hidden = true; return; }

@@ -206,6 +206,86 @@ window.commitFamilyCSVImport = async () => {
     renderAll();
     return {added, updated};
 };
+let pendingFamilyTreeImport = null;
+window.previewFamilyTreeLinks = () => {
+    if (window.HUB_ROLE !== 'admin') throw new Error('Administrator access is required.');
+    const seed = window.FAMILY_TREE_RELATIONSHIP_SEED;
+    if (!seed) throw new Error('The diagram relationship data is unavailable. Reload the page.');
+    const rows = new Map(), errors = [];
+    for (const member of S.members) {
+        const row = Number(member.csvRow);
+        if (!Number.isInteger(row) || row < 2) continue;
+        if (rows.has(row)) errors.push(`CSV source row ${row} matches more than one profile.`);
+        else rows.set(row, member);
+    }
+    const requiredRows = new Set();
+    seed.spousePairs.forEach(pair => pair.forEach(row => requiredRows.add(row)));
+    seed.parentGroups.forEach(([father, mother, children]) => {
+        requiredRows.add(father); requiredRows.add(mother); children.forEach(row => requiredRows.add(row));
+    });
+    [...requiredRows].forEach(row => { if (!rows.has(row)) errors.push(`CSV source row ${row} is missing; no links will be applied.`); });
+    let childCount = 0;
+    const parentPlan = [];
+    for (const [fatherRow, motherRow, children] of seed.parentGroups) {
+        const father = rows.get(fatherRow), mother = rows.get(motherRow);
+        if (!father || !mother) continue;
+        for (const childRow of children) {
+            const child = rows.get(childRow);
+            if (!child) continue;
+            if ((child.father && child.father !== father.id) || (child.mother && child.mother !== mother.id)) {
+                errors.push(`CSV source row ${childRow} already has a different parent link.`);
+                continue;
+            }
+            parentPlan.push({child, father, mother});
+            childCount++;
+        }
+    }
+    const spousePlan = [];
+    for (const [aRow, bRow] of seed.spousePairs) {
+        const a = rows.get(aRow), b = rows.get(bRow);
+        if (a && b && a.id !== b.id) spousePlan.push([a, b]);
+        else if (a && b) errors.push(`CSV source rows ${aRow} and ${bRow} resolve to the same profile.`);
+    }
+    pendingFamilyTreeImport = errors.length ? null : {parentPlan, spousePlan};
+    return {
+        spousePairs: spousePlan.length,
+        linkedChildren: childCount,
+        unresolvedBranch4: seed.unresolved.branch4ParentRows.length,
+        unresolvedDiagramRows: seed.unresolved.missingDiagramParents.length,
+        errors: [...new Set(errors)]
+    };
+};
+window.commitFamilyTreeLinks = async () => {
+    if (window.HUB_ROLE !== 'admin' || !pendingFamilyTreeImport) throw new Error('Preview a valid diagram relationship import while signed in as an administrator first.');
+    const {parentPlan, spousePlan} = pendingFamilyTreeImport;
+    const backup = new Map();
+    const remember = member => {
+        if (!backup.has(member.id)) backup.set(member.id, {
+            father: member.father, mother: member.mother,
+            spouseId: member.spouseId, spouseIds: structuredClone(member.spouseIds || [])
+        });
+    };
+    parentPlan.forEach(({child, father, mother}) => {
+        remember(child); child.father = father.id; child.mother = mother.id;
+    });
+    spousePlan.forEach(([a, b]) => {
+        remember(a); remember(b);
+        a.spouseIds = [...new Set([...(a.spouseIds || []), a.spouseId || '', b.id].filter(Boolean))];
+        b.spouseIds = [...new Set([...(b.spouseIds || []), b.spouseId || '', a.id].filter(Boolean))];
+        a.spouseId ||= b.id; b.spouseId ||= a.id;
+    });
+    try {
+        await saving;
+        await persistChanges();
+        pendingFamilyTreeImport = null;
+        renderAll();
+        return {spousePairs:spousePlan.length, linkedChildren:parentPlan.length};
+    } catch (error) {
+        for (const member of S.members) if (backup.has(member.id)) Object.assign(member, backup.get(member.id));
+        renderAll();
+        throw error;
+    }
+};
 const toDataUrl = blob => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
 async function resolvePhoto(value) {
     if (!value || /^data:|^blob:|^https?:/.test(value) || !window.FIREBASE_STORAGE_ENABLED) return value || '';
