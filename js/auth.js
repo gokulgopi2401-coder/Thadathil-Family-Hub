@@ -50,7 +50,10 @@
       await window.loadHubData();
       showGate(false);
       status(`Welcome, ${currentProfile.name || user.email}. Access: ${currentProfile.role || 'member'}.`);
-      if (window.HUB_ROLE === 'admin') loadPendingUsers();
+      if (window.HUB_ROLE === 'admin') {
+        await loadPendingUsers();
+        window.go?.('admin');
+      }
     } catch (err) {
       await auth.signOut().catch(() => {}); showGate(true); status(err.message || 'Unable to verify your membership.', true);
     }

@@ -230,7 +230,7 @@ const acts = (k, id, extra = '') => `<div class="acts">${extra}<button class="bt
 
 /* ---------- navigation ---------- */
 function go(p, id) {
-    if (['meetups', 'programs', 'poster'].includes(p) && window.HUB_ROLE !== 'admin') { alert('This section is available to administrators only.'); p = 'home'; }
+    if (['meetups', 'programs', 'poster', 'admin'].includes(p) && window.HUB_ROLE !== 'admin') { alert('This section is available to administrators only.'); p = 'home'; }
     if (p === 'fin' && !['admin', 'committee'].includes(window.HUB_ROLE)) { alert('Finance is available to committee members only.'); p = 'home'; }
     PG = p;
     if (id) PID = id;

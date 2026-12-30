@@ -32,6 +32,7 @@
                 <button data-p="cel" class="admin-only-feature"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="10" width="17" height="10" rx="2"/><path d="M12 10v10M3.5 14.5h17M12 10C9.5 10 8 8.8 8 7.5S9 5 10.2 5.4C11.6 5.9 12 8 12 10zm0 0c2.5 0 4-1.2 4-2.5S15 5 13.8 5.4C12.4 5.9 12 8 12 10z"/></svg></i><span>Celebrations</span></button>
                 <button data-p="gallery"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.7"/><path d="M4 18l5-5 4 4 3-3 4.5 4"/></svg></i><span>Gallery</span></button>
                 <button data-p="poster" class="admin-only-feature"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3l1.8 5.2L18 10l-5.2 1.8L11 17l-1.8-5.2L4 10l5.2-1.8z"/><path d="M19 15v5M16.5 17.5h5"/></svg></i><span>Posters</span></button>
+                <button data-p="admin" class="admin-only-feature"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg></i><span>Admin</span></button>
             </nav>
             <button class="btn g s" id="admin-access" type="button">Sign in</button>
             <button class="tgl" id="tgl" aria-label="Switch between light and dark theme">
@@ -504,6 +505,12 @@
                 </div>
             </div>
         </section>
+        <section id="p-admin" class="page admin-page admin-only-feature" hidden>
+            <div class="head">
+                <div><span class="eyebrow">FAMILY HUB CONTROL</span><h2>Admin dashboard</h2><p class="mut">Review membership requests and manage approved family accounts.</p></div>
+            </div>
+            <div id="approval-panel" class="approval-panel" hidden aria-live="polite"></div>
+        </section>
     </main>
     <footer id="foot" class="site-footer">
         <div class="footer-inner">
@@ -842,8 +849,6 @@
             <p id="auth-message" class="auth-message" role="status">Checking your session…</p>
         </div>
     </section>
-    <aside id="approval-panel" class="approval-panel" hidden aria-live="polite"></aside>
-
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
