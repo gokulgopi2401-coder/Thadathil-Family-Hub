@@ -28,9 +28,18 @@ service cloud.firestore {
       allow read: if approved();
       allow write: if admin();
     }
+    // The legacy collection may contain sensitive records. Keep it admin-only
+    // while records are moved into the split public/private collections.
     match /members/{doc=**} {
+      allow read: if admin();
+      allow write: if admin();
+    }
+    match /familyMembers/{doc=**} {
       allow read: if approved();
       allow write: if admin();
+    }
+    match /memberPrivate/{doc=**} {
+      allow read, write: if admin();
     }
     match /committees/{doc=**} {
       allow read: if approved();

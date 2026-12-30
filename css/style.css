@@ -1763,10 +1763,10 @@ textarea:focus {
 
 
 /* Role-based presentation for the static preview build */
-body:not(.admin-mode) #nav button[data-p="fin"],
+body:not(.admin-mode):not(.committee-mode) #nav button[data-p="fin"],
 body:not(.admin-mode) [onclick*="openDlg"],
 body:not(.admin-mode) #bn { display: none !important; }
-body:not(.admin-mode) #p-fin { display: none !important; }
+body:not(.admin-mode):not(.committee-mode) #p-fin { display: none !important; }
 .login-dialog { border:0; border-radius:18px; padding:24px; width:min(420px, calc(100% - 32px)); box-shadow:0 20px 70px #0003; }
 .login-dialog::backdrop { background:#10251dcc; }
 .login-dialog form { display:grid; gap:14px; }
@@ -1800,7 +1800,7 @@ body:not(.admin-mode) #p-poster { display: none !important; }
 .public-home .hero-art { max-width: 310px; border-radius: 48% 48% 22px 22px; }
 .public-home .hero-actions { display: none; }
 .public-home #home-stats, .public-home #home-start, .public-home #home-next,
-.public-home .p-fin, .public-home .admin-only-feature { display: none !important; }
+.public-home #p-home .p-fin, .public-home .admin-only-feature { display: none !important; }
 .public-home .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .public-home .p-cel, .public-home .p-com, .public-home .p-fam {
   grid-column: auto; padding: 24px; border-radius: 20px;
@@ -1940,7 +1940,6 @@ body:not(.admin-mode) .p-cel { display: none !important; }
 .approval-row select { max-width:130px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
 body.committee-mode .admin-only-feature { display:none !important; }
 @media(max-width:600px) { .auth-gate { padding:14px; }.auth-card { border-radius:18px; }.approval-row { flex-wrap:wrap; }.approval-row span { flex:1 1 100%; } }
-body.committee-mode #p-fin { display:block !important; }
-body.committee-mode .p-fin { display:none !important; }
+body.committee-mode #p-home .p-fin { display:none !important; }
 body.committee-mode #p-fin [onclick*="openDlg"],
 body.committee-mode #p-fin [onclick*="del"] { display: inline-flex !important; }

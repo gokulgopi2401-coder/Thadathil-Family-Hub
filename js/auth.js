@@ -59,10 +59,10 @@
       if (!loaded || generation !== authGeneration || auth.currentUser?.uid !== user.uid) return;
       showGate(false);
       status(`Welcome, ${currentProfile.name || user.email}. Access: ${currentProfile.role || 'member'}.`);
-      if (window.HUB_ROLE === 'admin') {
-        await loadPendingUsers();
-        window.go?.('admin');
-      }
+      const requestedPage = location.hash.slice(1);
+      if (window.HUB_PAGES?.includes(requestedPage)) window.go?.(requestedPage);
+      else if (window.HUB_ROLE === 'admin') window.go?.('admin');
+      if (window.HUB_ROLE === 'admin') await loadPendingUsers();
     } catch (err) {
       if (generation !== authGeneration) return;
       const message = err.message || 'Unable to verify your membership.';
@@ -92,10 +92,13 @@
         const u = d.data();
         return `<div class="approval-row"><span><b>${safe(u.name)}</b><small>${safe(u.email)} · Approved</small></span><select aria-label="Role for ${safe(u.name)}" data-user-role="${d.id}"><option value="member" ${u.role === 'member' ? 'selected' : ''}>Member</option><option value="committee" ${u.role === 'committee' ? 'selected' : ''}>Committee</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select><select aria-label="Status for ${safe(u.name)}" data-user-status="${d.id}"><option value="approved">Approved</option><option value="rejected">Revoke access</option></select><button class="btn g s" data-user-save="${d.id}">Save</button></div>`;
       }).join('');
+      const legacyMembers = window.getLegacyMemberCount?.() || 0;
+      const secureMembers = legacyMembers ? `<section class="legacy-import"><h3>Secure existing family records</h3><p>${legacyMembers} legacy profile(s) still need to be copied into family-visible and admin-only collections. Their old records remain admin-only.</p><button class="btn g s" data-secure-members>Move profiles into secure collections</button></section>` : '';
+      const csvImport = '<section class="legacy-import"><h3>Import family details from CSV</h3><p>Names and generation are visible to approved family accounts. Phone numbers, WhatsApp numbers, dates, and occupation are stored in the admin-only collection. New profiles will have no parent or spouse links until those mappings are supplied.</p><label>Choose CSV file <input id="family-csv-file" type="file" accept=".csv,text/csv"></label><div class="acts"><button class="btn g s" data-preview-family-csv>Preview and validate</button><button class="btn s" data-import-family-csv hidden disabled>Import into Firestore</button></div><p id="family-csv-summary" class="mut" aria-live="polite"></p></section>';
       let legacyAvailable = false;
       try { legacyAvailable = !!localStorage.getItem('thadathil_hub_v2') && window.canImportLegacyHubData?.(); } catch (e) {}
       const migration = legacyAvailable ? '<section class="legacy-import"><h3>Browser data found</h3><p>Import this browser’s older family records if this Firestore hub is still empty. Public Drive-only gallery links are skipped.</p><button class="btn g s" data-import-legacy>Import legacy data</button></section>' : '';
-      panel.innerHTML = `<h3>Membership requests (${snap.size})</h3>${requests}<h3 style="margin-top:24px">Manage approved users (${managed.length})</h3>${userRows || '<p>No other approved users to manage.</p>'}${migration}`;
+      panel.innerHTML = `<h3>Membership requests (${snap.size})</h3>${requests}<h3 style="margin-top:24px">Manage approved users (${managed.length})</h3>${userRows || '<p>No other approved users to manage.</p>'}${secureMembers}${csvImport}${migration}`;
     } catch (e) { panel.hidden = false; panel.textContent = 'Unable to load membership requests. Check admin permissions and Firestore rules.'; }
   }
   const safe = (s) => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -127,7 +130,47 @@
   $('#auth-login-tab')?.addEventListener('click', () => { $('#auth-login-form').hidden = false; $('#auth-register-form').hidden = true; $('#auth-login-tab').classList.add('active'); $('#auth-register-tab').classList.remove('active'); });
   $('#auth-register-tab')?.addEventListener('click', () => { $('#auth-login-form').hidden = true; $('#auth-register-form').hidden = false; $('#auth-register-tab').classList.add('active'); $('#auth-login-tab').classList.remove('active'); });
   $('#admin-access')?.addEventListener('click', async e => { e.preventDefault(); if (currentUser) { showGate(true); window.clearHubData?.(); await auth.signOut(); } else showGate(true); });
+  $('#approval-panel')?.addEventListener('change', e => {
+    if (e.target.id === 'family-csv-file') {
+      window.clearFamilyCSVPreview?.();
+      const button = $('[data-import-family-csv]');
+      if (button) { button.hidden = true; button.disabled = true; }
+      const summary = $('#family-csv-summary'); if (summary) summary.textContent = '';
+    }
+  });
   $('#approval-panel')?.addEventListener('click', async e => {
+    if (e.target.closest('[data-preview-family-csv]')) {
+      const file = $('#family-csv-file')?.files?.[0], summary = $('#family-csv-summary'), importButton = $('[data-import-family-csv]');
+      if (!file) { summary.textContent = 'Choose a CSV file first.'; importButton.hidden = true; return; }
+      if (file.size > 5 * 1024 * 1024) { summary.textContent = 'CSV is too large. Choose a file smaller than 5 MB.'; importButton.hidden = true; return; }
+      try {
+        const result = window.previewFamilyCSV(await file.text());
+        summary.textContent = result.errors.length
+          ? `Import blocked: ${result.errors.join(' ')}`
+          : `${result.count} profile(s) ready: ${result.newCount} new, ${result.updateCount} matched to existing profiles. Dates are read as DD/MM/YYYY. ${result.dateReview ? `${result.dateReview} nonstandard date value(s) will be preserved privately for review.` : ''} ${result.phoneReview ? `${result.phoneReview} phone value(s) need a format review; values will be preserved as written.` : ''}`;
+        importButton.hidden = !result.count || !!result.errors.length;
+        importButton.disabled = !result.count || !!result.errors.length;
+        importButton.dataset.count = String(result.count);
+      } catch (error) { summary.textContent = error.message || 'Could not read this CSV.'; importButton.hidden = true; }
+      return;
+    }
+    if (e.target.closest('[data-import-family-csv]')) {
+      const summary = $('#family-csv-summary'), count = e.target.closest('[data-import-family-csv]').dataset.count || 'the validated family CSV';
+      if (!confirm(`Import ${count} profile(s) into Firestore? Private fields will be admin-only. Exact parent and spouse relationships will not be guessed.`)) return;
+      try {
+        const result = await window.commitFamilyCSVImport();
+        summary.textContent = `Import complete: ${result.added} new profile(s) and ${result.updated} existing profile(s) updated.`;
+        const button = $('[data-import-family-csv]'); if (button) { button.hidden = true; button.disabled = true; }
+      } catch (error) { summary.textContent = `Import failed: ${error.message || error}`; }
+      return;
+    }
+    if (e.target.closest('[data-secure-members]')) {
+      const count = window.getLegacyMemberCount?.() || 0;
+      if (!count || !confirm(`Copy ${count} existing family profile(s) into the split collections? Names and relationships will be visible to approved family members; private details will be admin-only.`)) return;
+      try { await window.migrateLegacyFamilyMembers(); loadPendingUsers(); alert('Existing profiles are now split into family-visible and admin-only data.'); }
+      catch (err) { alert('Could not secure existing profiles: ' + (err.message || err)); }
+      return;
+    }
     if (e.target.closest('[data-import-legacy]')) {
       if (!confirm('Import records and photos from this browser into the empty Firestore family hub?')) return;
       try { await window.importLegacyHubData(); loadPendingUsers(); alert('Family data imported.'); }

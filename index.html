@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&family=Playfair+Display:wght@600;800&family=Nunito+Sans:wght@400;600;700;800&family=Great+Vibes&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=auth-layout-2">
+    <link rel="stylesheet" href="css/style.css?v=finance-nav-3">
     <meta name="theme-color" content="#0e4d38">
 </head>
 
@@ -373,6 +373,7 @@
                 <div class="acts" style="margin:0">
                     <button class="btn g" onclick="openDlg('committee')">+ New committee</button>
                     <button class="btn" onclick="openDlg('post')">+ Add post</button>
+                    <button class="btn g admin-only-feature" onclick="addStandardCommitteePosts()">+ Add 6 standard posts</button>
                 </div>
             </div>
             <div id="com-cur"></div>
@@ -611,6 +612,9 @@
                 <label>Phone
                     <input name="phone">
                 </label>
+                <label>WhatsApp number
+                    <input name="whatsapp" inputmode="tel" autocomplete="tel">
+                </label>
                 <label>Place / City
                     <input name="place">
                 </label>
@@ -676,7 +680,7 @@
                     <select name="cid" data-src="committees" required></select>
                 </label>
                 <label>Post
-                    <input name="role" required placeholder="President, Vice President...">
+                    <input name="role" list="dl-committee-roles" required placeholder="President, Vice President...">
                 </label>
                 <label>Person
                     <input name="person" list="dl-mem" placeholder="Pick a member or type a name">
@@ -686,6 +690,7 @@
                 </label>
             </div>
             <datalist id="dl-mem"></datalist>
+            <datalist id="dl-committee-roles"></datalist>
             <div class="end">
                 <button type="button" class="btn g" data-close>Cancel</button>
                 <button class="btn">Save</button>
@@ -854,8 +859,8 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
     <script src="firebase-config.js"></script>
-    <script src="js/auth.js"></script>
-    <script src="js/app.js"></script>
+    <script src="js/auth.js?v=family-csv-import-2"></script>
+    <script src="js/app.js?v=family-csv-import-2"></script>
 </body>
 
 </html>

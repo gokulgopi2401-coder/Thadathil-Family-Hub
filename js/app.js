@@ -24,6 +24,7 @@ const COL = {
     fin: 'fin',
     gallery: 'gallery'
 };
+const STANDARD_COMMITTEE_ROLES = ['President', 'Secretary', 'Vice President', 'Vice President', 'Joint Secretary', 'Treasurer'];
 const ICO = {
     Program: '🎤',
     Game: '🎯',
@@ -32,6 +33,8 @@ const ICO = {
 };
 let PG = 'home',
     PID = '';
+const HUB_PAGES = ['home','about','family','profile','committee','meetups','programs','fin','cel','gallery','poster','admin'];
+window.HUB_PAGES = HUB_PAGES;
 // Authorization state is supplied by Firebase Authentication in js/auth.js.
 // The UI role is only a presentation aid; Firestore/Storage Rules enforce real access.
 let ADMIN_MODE = false;
@@ -66,9 +69,143 @@ function def() {
     }
 }
 
-let S = def(), lastSaved = new Map(), saving = Promise.resolve(), familyDocExists = false;
+let S = def(), lastSaved = new Map(), saving = Promise.resolve(), familyDocExists = false, legacyMemberIds = new Set();
+let pendingFamilyCsvImport = null;
 const LEGACY_KEY = 'thadathil_hub_v2';
-const DOC_COLLECTIONS = {members:'members', committees:'committees', posts:'posts', meetups:'meetups', programs:'programs', fin:'finance', gallery:'gallery'};
+const DOC_COLLECTIONS = {members:'familyMembers', committees:'committees', posts:'posts', meetups:'meetups', programs:'programs', fin:'finance', gallery:'gallery'};
+const PRIVATE_MEMBER_FIELDS = ['gender','ann','dob','dod','annRaw','dobRaw','dodRaw','csvRow','edu','job','phone','whatsapp','place','email','address','branch','marital','sibs','about'];
+function splitMember(record) {
+    const publicData = {};
+    for (const key of ['name','gen','father','mother','spouse','spouseId','spouseIds','photo','photoPath','sphoto','sphotoPath']) {
+        if (record[key] !== undefined) publicData[key] = record[key];
+    }
+    const privateData = {};
+    for (const key of PRIVATE_MEMBER_FIELDS) if (record[key] !== undefined && record[key] !== '') privateData[key] = record[key];
+    return {publicData, privateData};
+}
+function parseCsvRows(text) {
+    const rows = [], row = [];
+    let cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quoted) {
+            if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+            else if (ch === '"') quoted = false;
+            else cell += ch;
+        } else if (ch === '"') quoted = true;
+        else if (ch === ',') { row.push(cell); cell = ''; }
+        else if (ch === '\n' || ch === '\r') {
+            if (ch === '\r' && text[i + 1] === '\n') i++;
+            row.push(cell); cell = '';
+            if (row.some(value => value.trim())) rows.push(row.splice(0)); else row.length = 0;
+        } else cell += ch;
+    }
+    if (quoted) throw new Error('The CSV has an unclosed quoted field.');
+    if (cell || row.length) { row.push(cell); if (row.some(value => value.trim())) rows.push(row); }
+    if (rows.length < 2) throw new Error('The CSV must include a header row and at least one family member.');
+    const headers = rows.shift().map(value => value.replace(/^\uFEFF/, '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''));
+    return rows.map((cells, index) => ({line:index + 2, values:Object.fromEntries(headers.map((header, i) => [header, String(cells[i] || '').trim()]))}));
+}
+function csvDate(value, field, line) {
+    if (!value) return '';
+    const isoMatch = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    const dayFirst = value.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);
+    const monthName = value.match(/^(\d{1,2})[ -]([a-z]{3,})[ -](\d{2,4})$/i);
+    let year, month, day;
+    if (isoMatch) [, year, month, day] = isoMatch;
+    else if (dayFirst) [, day, month, year] = dayFirst;
+    else if (monthName) {
+        const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+        month = months.findIndex(m => monthName[2].toLowerCase().startsWith(m)) + 1;
+        day = monthName[1]; year = monthName[3];
+        if (year.length === 2) year = String(Number(year) <= 29 ? 2000 + Number(year) : 1900 + Number(year));
+    } else throw new Error(`Row ${line}: ${field} needs a valid DD/MM/YYYY date.`);
+    year = Number(year); month = Number(month); day = Number(day);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (year < 1850 || year > 2200 || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) throw new Error(`Row ${line}: ${field} is not a valid calendar date.`);
+    return `${String(year).padStart(4,'0')}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+}
+const csvKey = value => String(value || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '');
+function familyCsvId(name, gen, disambiguator = '') {
+    const source = `${gen}:${csvKey(name)}:${disambiguator}`;
+    let hash = 2166136261;
+    for (let i = 0; i < source.length; i++) { hash ^= source.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+    const slug = csvKey(name).slice(0, 32) || 'person';
+    return `csv-${gen}-${slug}-${(hash >>> 0).toString(36)}`;
+}
+window.previewFamilyCSV = text => {
+    if (window.HUB_ROLE !== 'admin') throw new Error('Administrator access is required.');
+    const parsed = parseCsvRows(text), imported = [], errors = [], seen = new Set(), existingByKey = new Map();
+    const headers = new Set(Object.keys(parsed[0]?.values || {}));
+    if (['grandparents','parents','children','grandchildren'].some(header => !headers.has(header))) throw new Error('CSV must include the GRANDPARENTS, PARENTS, CHILDREN, and GRANDCHILDREN columns.');
+    for (const member of S.members) {
+        const key = `${Number(member.gen) || 0}:${csvKey(member.name)}`;
+        if (!existingByKey.has(key)) existingByKey.set(key, []);
+        existingByKey.get(key).push(member);
+    }
+    const generationColumns = [['grandparents',1],['parents',2],['children',3],['grandchildren',4]];
+    const sourceCounts = new Map();
+    for (const row of parsed) {
+        const populated = generationColumns.filter(([column]) => row.values[column]);
+        if (populated.length === 1) {
+            const key = `${populated[0][1]}:${csvKey(row.values[populated[0][0]])}`;
+            sourceCounts.set(key, (sourceCounts.get(key) || 0) + 1);
+        }
+    }
+    let phoneReview = 0, dateReview = 0;
+    for (const row of parsed) {
+        const populated = generationColumns.filter(([column]) => row.values[column]);
+        if (!populated.length && !Object.values(row.values).some(Boolean)) continue;
+        if (populated.length !== 1) { errors.push(`Row ${row.line}: expected one name in the generation columns.`); continue; }
+        const [column, gen] = populated[0], name = row.values[column];
+        const key = `${gen}:${csvKey(name)}`;
+        const duplicateSourceName = (sourceCounts.get(key) || 0) > 1;
+        if (!duplicateSourceName && seen.has(key)) { errors.push(`Row ${row.line}: duplicate name in generation ${gen}; resolve it in the CSV before importing.`); continue; }
+        seen.add(key);
+        const matches = existingByKey.get(key) || [];
+        let matched = matches[0];
+        if (duplicateSourceName) {
+            const sourceMatch = S.members.filter(member => `${Number(member.gen) || 0}:${csvKey(member.name)}` === key && Number(member.csvRow) === row.line);
+            if (sourceMatch.length > 1 || (!sourceMatch.length && matches.length)) { errors.push(`Row ${row.line}: this repeated name also matches an existing profile. Provide its exact relationship mapping before importing this row.`); continue; }
+            matched = sourceMatch[0];
+        } else if (matches.length > 1) { errors.push(`Row ${row.line}: more than one existing profile matches this name and generation.`); continue; }
+        const value = row.values;
+        const privateData = {};
+        privateData.csvRow = row.line;
+        const mappings = [['whatsappno','whatsapp'],['phoneno','phone'],['occupation','job']];
+        for (const [source, target] of mappings) if (value[source]) privateData[target] = value[source];
+        for (const [source, target, label] of [['dob','dob','DOB'],['weddinganniversary','ann','Wedding Anniversary'],['deathanniversary','dod','Death Anniversary']]) {
+            if (!value[source]) continue;
+            try { privateData[target] = csvDate(value[source], label, row.line); }
+            catch { privateData[`${target}Raw`] = value[source]; dateReview++; }
+        }
+        for (const field of ['whatsapp','phone']) if (privateData[field] && privateData[field].replace(/\D/g,'').length > 0 && (privateData[field].replace(/\D/g,'').length < 7 || privateData[field].replace(/\D/g,'').length > 15)) phoneReview++;
+        imported.push({id:matched?.id || familyCsvId(name, gen, duplicateSourceName ? `row-${row.line}` : ''), name, gen, privateData, existing:!!matched});
+    }
+    const ids = new Set();
+    for (const person of imported) {
+        if (ids.has(person.id)) errors.push('Two CSV entries resolve to the same profile ID. Resolve duplicate names and try again.');
+        ids.add(person.id);
+        const idCollision = S.members.find(m => m.id === person.id && `${Number(m.gen) || 0}:${csvKey(m.name)}` !== `${person.gen}:${csvKey(person.name)}`);
+        if (idCollision) errors.push('A generated profile ID conflicts with another existing profile. Contact the administrator.');
+    }
+    pendingFamilyCsvImport = errors.length ? null : imported;
+    return {count:imported.length, newCount:imported.filter(p => !p.existing).length, updateCount:imported.filter(p => p.existing).length, phoneReview, dateReview, errors:[...new Set(errors)].slice(0, 20)};
+};
+window.clearFamilyCSVPreview = () => { pendingFamilyCsvImport = null; };
+window.commitFamilyCSVImport = async () => {
+    if (window.HUB_ROLE !== 'admin' || !pendingFamilyCsvImport) throw new Error('Preview a valid CSV while signed in as an administrator first.');
+    let added = 0, updated = 0;
+    for (const person of pendingFamilyCsvImport) {
+        let member = S.members.find(item => item.id === person.id);
+        if (member) { member.name = person.name; member.gen = person.gen; Object.assign(member, person.privateData); updated++; }
+        else { member = {id:person.id, name:person.name, gen:person.gen, ...person.privateData}; S.members.push(member); added++; }
+    }
+    await persistChanges();
+    pendingFamilyCsvImport = null;
+    renderAll();
+    return {added, updated};
+};
 const toDataUrl = blob => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
 async function resolvePhoto(value) {
     if (!value || /^data:|^blob:|^https?:/.test(value) || !window.FIREBASE_STORAGE_ENABLED) return value || '';
@@ -118,19 +255,58 @@ async function loadHubData(isCurrent = () => true) {
     const next = def();
     if (familySnap.exists) next.family = await hydrateRecord(familySnap.data());
     for (const key of Object.keys(DOC_COLLECTIONS)) {
+        if (key === 'members') continue;
         if (key === 'fin' && !['admin','committee'].includes(window.HUB_ROLE)) continue;
         const snap = await db.collection(DOC_COLLECTIONS[key]).get();
         next[key] = await Promise.all(snap.docs.map(async d => hydrateRecord({...d.data(), id:d.id})));
     }
+    const memberSnap = await db.collection('familyMembers').get();
+    const privateById = new Map();
+    legacyMemberIds = new Set();
+    if (window.HUB_ROLE === 'admin') {
+        const [privateSnap, legacySnap] = await Promise.all([
+            db.collection('memberPrivate').get(),
+            db.collection('members').get()
+        ]);
+        privateSnap.docs.forEach(d => privateById.set(d.id, d.data()));
+        const memberById = new Map(memberSnap.docs.map(d => [d.id, {...d.data(), id:d.id}]));
+        // Legacy records remain admin-only until an admin saves them into the split collections.
+        legacySnap.docs.forEach(d => {
+            if (!memberById.has(d.id)) {
+                legacyMemberIds.add(d.id);
+                memberById.set(d.id, {...d.data(), id:d.id});
+            }
+        });
+        next.members = await Promise.all([...memberById.values()].map(async item => ({...await hydrateRecord(item), ...(privateById.get(item.id) || {})})));
+    } else {
+        next.members = await Promise.all(memberSnap.docs.map(async d => await hydrateRecord({...d.data(), id:d.id})));
+    }
     if (!isCurrent()) return false;
     S = next;
     lastSaved.clear();
-    for (const key of Object.keys(DOC_COLLECTIONS)) for (const item of S[key]) lastSaved.set(`${key}/${item.id}`, stable(await prepareRecord(item)));
+    for (const key of Object.keys(DOC_COLLECTIONS)) {
+        if (key === 'members') {
+            for (const item of S.members) {
+                const {publicData, privateData} = splitMember(await prepareRecord(item));
+                if (memberSnap.docs.some(d => d.id === item.id)) lastSaved.set(`members/${item.id}`, stable({publicData, privateData: window.HUB_ROLE === 'admin' ? privateData : {}}));
+                else if (legacyMemberIds.has(item.id)) lastSaved.set(`members/${item.id}`, 'LEGACY_ADMIN_ONLY');
+            }
+            continue;
+        }
+        for (const item of S[key]) lastSaved.set(`${key}/${item.id}`, stable(await prepareRecord(item)));
+    }
     lastSaved.set('family/main', stable(await prepareRecord(S.family)));
     renderAll();
     return true;
 }
 window.loadHubData = loadHubData;
+window.getLegacyMemberCount = () => legacyMemberIds.size;
+window.migrateLegacyFamilyMembers = async () => {
+    if (window.HUB_ROLE !== 'admin') throw new Error('Administrator access is required.');
+    if (!legacyMemberIds.size) return 0;
+    await persistChanges();
+    return legacyMemberIds.size;
+};
 window.clearHubData = () => { S = def(); lastSaved.clear(); familyDocExists = false; renderAll(); };
 window.canImportLegacyHubData = () => !familyDocExists && !Object.keys(DOC_COLLECTIONS).some(key => S[key]?.length);
 window.importLegacyHubData = async () => {
@@ -157,10 +333,26 @@ async function persistChanges() {
         const col = DOC_COLLECTIONS[key], current = new Set();
         for (const item of S[key]) {
             current.add(item.id);
+            if (key === 'members') {
+                const prepared = await prepareRecord(item), {publicData, privateData} = splitMember(prepared), cacheKey = `members/${item.id}`;
+                if (lastSaved.get(cacheKey) !== stable({publicData, privateData})) {
+                    changes.push({key:cacheKey, ref:db.collection('familyMembers').doc(item.id), data:publicData});
+                    if (window.HUB_ROLE === 'admin') changes.push({key:`private/${item.id}`, ref:db.collection('memberPrivate').doc(item.id), data:privateData});
+                }
+                continue;
+            }
             const data = await prepareRecord(item), cacheKey = `${key}/${item.id}`;
             if (lastSaved.get(cacheKey) !== stable(data)) changes.push({key:cacheKey, ref:db.collection(col).doc(item.id), data});
         }
-        for (const cacheKey of [...lastSaved.keys()]) if (cacheKey.startsWith(`${key}/`) && !current.has(cacheKey.slice(key.length+1))) changes.push({key:cacheKey, ref:db.collection(col).doc(cacheKey.slice(key.length+1)), delete:true});
+        for (const cacheKey of [...lastSaved.keys()]) if (cacheKey.startsWith(`${key}/`) && !current.has(cacheKey.slice(key.length+1))) {
+            const id = cacheKey.slice(key.length+1);
+            const collection = key === 'members' ? 'familyMembers' : col;
+            changes.push({key:cacheKey, ref:db.collection(collection).doc(id), delete:true});
+            if (key === 'members' && window.HUB_ROLE === 'admin') {
+                changes.push({key:`private/${id}`, ref:db.collection('memberPrivate').doc(id), delete:true});
+                if (legacyMemberIds.has(id)) changes.push({key:`legacy/${id}`, ref:db.collection('members').doc(id), delete:true});
+            }
+        }
     }
     for (let i=0; i<changes.length; i+=450) {
         const batch = db.batch();
@@ -168,6 +360,11 @@ async function persistChanges() {
         await batch.commit();
     }
     changes.forEach(change => change.delete ? lastSaved.delete(change.key) : lastSaved.set(change.key, stable(change.data)));
+    for (const change of changes) if (change.key.startsWith('members/')) {
+        const id = change.key.slice('members/'.length), item = S.members.find(m => m.id === id);
+        if (item) { const {publicData, privateData} = splitMember(item); lastSaved.set(change.key, stable({publicData, privateData})); }
+    }
+    legacyMemberIds.clear();
 }
 function save() {
     saving = saving.then(persistChanges).catch(error => { console.error('Could not save family hub data', error); alert('Your changes could not be saved. Check your connection and Firebase permissions, then try again.'); });
@@ -230,11 +427,12 @@ const empty = t => `<div class="empty">${t}</div>`;
 const acts = (k, id, extra = '') => `<div class="acts">${extra}<button class="btn g s" onclick="openDlg('${k}','${id}')">Edit</button><button class="btn g s d" onclick="del('${k}','${id}')">Delete</button></div>`;
 
 /* ---------- navigation ---------- */
-function go(p, id) {
+function go(p, id, writeHash = true) {
     if (['meetups', 'programs', 'poster', 'admin'].includes(p) && window.HUB_ROLE !== 'admin') { alert('This section is available to administrators only.'); p = 'home'; }
     if (p === 'fin' && !['admin', 'committee'].includes(window.HUB_ROLE)) { alert('Finance is available to committee members only.'); p = 'home'; }
     PG = p;
     if (id) PID = id;
+    if (writeHash && location.hash !== `#${p}`) location.hash = p;
     $$('.page').forEach(s => s.hidden = s.id !== 'p-' + p);
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.p === (p === 'profile' ? 'family' : p)));
     window.scrollTo(0, 0);
@@ -244,6 +442,11 @@ $('#nav').onclick = e => {
     const b = e.target.closest('button');
     if (b) go(b.dataset.p)
 };
+window.addEventListener('hashchange', () => {
+    const page = location.hash.slice(1);
+    if (HUB_PAGES.includes(page)) go(page, undefined, false);
+    else go('home');
+});
 
 /* ---------- generic dialogs (fields live in index.html) ---------- */
 const SRC = {
@@ -262,7 +465,10 @@ function openDlg(k, id) {
         const blank = !s.multiple && s.dataset.blank !== undefined ? `<option value="">${s.dataset.blank}</option>` : '';
         s.innerHTML = blank + opts.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
     });
-    $$('datalist', f).forEach(l => l.innerHTML = (l.id === 'dl-mem' ? S.members.map(m => m.name) : [...new Set(S.gallery.map(g => g.album))]).map(v => `<option value="${esc(v)}">`).join(''));
+    $$('datalist', f).forEach(l => {
+        const values = l.id === 'dl-mem' ? S.members.map(m => m.name) : l.id === 'dl-committee-roles' ? [...new Set(STANDARD_COMMITTEE_ROLES)] : [...new Set(S.gallery.map(g => g.album))];
+        l.innerHTML = values.map(v => `<option value="${esc(v)}">`).join('');
+    });
     const it = k === 'family' ? S.family : id ? S[COL[k]].find(x => x.id === id) : {};
     const selectedSpouseIds = Array.isArray(it.spouseIds) && it.spouseIds.length ? it.spouseIds : (it.spouseId ? [it.spouseId] : []);
     const spousePicker = $('#spouse-picker', f);
@@ -365,6 +571,17 @@ function del(k, id) {
     save();
     if (PG === 'profile') go('family');
     else renderAll()
+}
+
+function addStandardCommitteePosts() {
+    if (window.HUB_ROLE !== 'admin') return alert('Administrator access is required to add committee posts.');
+    const current = S.committees.find(c => c.cur);
+    if (!current) return alert('Create a committee and mark it current first.');
+    const existing = S.posts.filter(post => post.cid === current.id).length;
+    if (existing && !confirm(`This committee already has ${existing} post(s). Add all six standard posts anyway?`)) return;
+    STANDARD_COMMITTEE_ROLES.forEach((role, index) => S.posts.push({id:uid(), cid:current.id, role, person:'', phone:'', order:index + 1}));
+    save();
+    renderAll();
 }
 
 function shrink(file, max, q, sq) {
@@ -477,7 +694,7 @@ function rHome() {
     $('#home-stats').hidden = !ADMIN_MODE;
     $('#home-stats').innerHTML = ADMIN_MODE ? homeStats.map(([a, b, p]) => `<button class="fig" onclick="go('${p}')"><b>${a}</b><span>${b}</span></button>`).join('') : '';
     /* Public homepage keeps the same family content, but never exposes financial data or personal counts. */
-    const financePanel = document.querySelector('.p-fin');
+    const financePanel = document.querySelector('#p-home .p-fin');
     if (financePanel) financePanel.hidden = !['admin', 'committee'].includes(window.HUB_ROLE);
     const financeNav = document.querySelector('#nav [data-p="fin"]');
     if (financeNav) financeNav.hidden = !['admin', 'committee'].includes(window.HUB_ROLE);
@@ -643,7 +860,7 @@ function rProfile() {
     const sib = S.members.filter(x => x.id !== m.id && ((m.father && x.father === m.father) || (m.mother && x.mother === m.mother)));
     const kids = kidsOf(m), grandkids = kids.flatMap(k => kidsOf(k)).filter((x,i,a) => a.findIndex(y => y.id === x.id) === i);
     const dl = (label, value) => value ? `<div><small>${label}</small><b>${value}</b></div>` : '';
-    const personal = ADMIN_MODE ? `<div class="card dl profile-details" style="margin-top:16px">${dl('Date of birth',fmtD(m.dob))}${dl('Age / lifespan',m.dob ? (m.dod ? 'Lived '+age(m)+' years' : 'Age '+age(m)) : '')}${dl('Date of death',fmtD(m.dod))}${dl('Gender',esc(m.gender))}${dl('Marital status',esc(m.marital))}${dl('Education',esc(m.edu))}${dl('Occupation',esc(m.job))}${dl('Phone',esc(m.phone))}${dl('Email',esc(m.email))}${dl('Place',esc(m.place))}${dl('Full address',esc(m.address))}${dl('Family branch',esc(m.branch))}${dl('Wedding anniversary',fmtD(m.ann))}${dl('Other sibling details',esc(m.sibs))}</div>` : '';
+    const personal = ADMIN_MODE ? `<div class="card dl profile-details" style="margin-top:16px">${dl('Date of birth',fmtD(m.dob))}${dl('DOB entry needing review',esc(m.dobRaw))}${dl('Age / lifespan',m.dob ? (m.dod ? 'Lived '+age(m)+' years' : 'Age '+age(m)) : '')}${dl('Date of death',fmtD(m.dod))}${dl('Death date entry needing review',esc(m.dodRaw))}${dl('Gender',esc(m.gender))}${dl('Marital status',esc(m.marital))}${dl('Education',esc(m.edu))}${dl('Occupation',esc(m.job))}${dl('Phone',esc(m.phone))}${dl('WhatsApp',esc(m.whatsapp))}${dl('Email',esc(m.email))}${dl('Place',esc(m.place))}${dl('Full address',esc(m.address))}${dl('Family branch',esc(m.branch))}${dl('Wedding anniversary',fmtD(m.ann))}${dl('Anniversary entry needing review',esc(m.annRaw))}${dl('Other sibling details',esc(m.sibs))}</div>` : '';
     el.innerHTML = `<div class="card pf-top">${m.photo?`<img class="pf-ph" src="${m.photo}" alt="${esc(m.name)}">`:`<div class="pf-ph ph">${esc((m.name||'?')[0]).toUpperCase()}</div>`}<div><span class="tag">Generation ${esc(m.gen)}</span>${m.dod?' <span class="tag mute">In loving memory</span>':''}<h2 style="margin:6px 0">${esc(m.name)}</h2>${ADMIN_MODE && m.about?`<p>${esc(m.about)}</p>`:''}<div class="acts"><button class="btn g s" onclick="openDlg('member','${m.id}')">Edit full details</button>${ADMIN_MODE && m.dob&&!m.dod?`<button class="btn g s" onclick="toPoster('birthday','${m.id}')">Birthday poster</button>`:''}${ADMIN_MODE && m.ann?`<button class="btn g s" onclick="toPoster('anniversary','${m.id}')">Anniversary poster</button>`:''}</div></div></div>
     ${personal}
     <div class="card" style="margin-top:16px"><h3>Immediate family</h3><div class="kv"><span>Father</span><b>${f?ch([f]):'—'}</b></div><div class="kv"><span>Mother</span><b>${mo?ch([mo]):'—'}</b></div><div class="kv"><span>${spouses.length + (m.spouse && !spouses.some(sp => sp.name === m.spouse) ? 1 : 0) > 1 ? 'Spouses' : 'Spouse'}</span><b>${spouses.length ? ch(spouses) + (m.spouse && !spouses.some(sp => sp.name === m.spouse) ? ' ' + esc(m.spouse) : '') : (esc(m.spouse)||'—')}</b></div><div class="kv"><span>Children</span><b>${ch(kids)}</b></div><div class="kv"><span>Siblings</span><b>${ch(sib)}</b></div><div class="kv"><span>Grandchildren</span><b>${ch(grandkids)}</b></div></div>
@@ -652,7 +869,7 @@ function rProfile() {
 
 /* committees */
 function comBlock(c) {
-    const ps = S.posts.filter(p => p.cid === c.id);
+    const ps = S.posts.filter(p => p.cid === c.id).sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
     return `<div class="com-head"><div><h3>${esc(c.name)}</h3><span class="mut">${esc(c.term)}</span></div>${acts('committee',c.id)}</div>
  <div class="grid">${ps.map(p=>`<div class="card role"><h3>${esc(p.role)}</h3><p style="margin:6px 0 0;font-weight:800">${esc(p.person)||'<span class="mut">Not assigned</span>'}</p><p class="mut">${p.phone?'📞 '+esc(p.phone):''}</p>${acts('post',p.id)}</div>`).join('')||empty('No posts yet.')}</div>`
 }
@@ -660,7 +877,8 @@ function comBlock(c) {
 function rCommittee() {
     const cur = S.committees.filter(c => c.cur),
         prev = S.committees.filter(c => !c.cur);
-    $('#com-cur').innerHTML = cur.length ? cur.map(c => `<div class="card cur">${comBlock(c)}</div>`).join('') : empty('No current committee. Create one and tick "current".');
+    const standardPreview = `<div class="card"><h3>Standard committee positions</h3><p class="mut">These positions appear as unassigned until an admin saves the current committee and adds names.</p><div class="grid">${STANDARD_COMMITTEE_ROLES.map(role => `<div class="card role"><h3>${esc(role)}</h3><p class="mut">Not assigned</p></div>`).join('')}</div></div>`;
+    $('#com-cur').innerHTML = cur.length ? cur.map(c => `<div class="card cur">${comBlock(c)}</div>`).join('') : `${empty('No current committee has been saved yet.')}${standardPreview}`;
     $('#com-prev').innerHTML = prev.length ? prev.map(c => `<details class="card"><summary>${esc(c.name)} <span class="mut">${esc(c.term)} · ${S.posts.filter(p=>p.cid===c.id).length} posts</span></summary>${comBlock(c)}</details>`).join('') : '<p class="mut">Older committees (1st, 2nd...) appear here.</p>'
 }
 
@@ -1004,4 +1222,5 @@ $('#pz-dl').onclick = () => {
         } catch (e) {}
     }
 })();
-go('home');
+const startupPage = location.hash.slice(1);
+go(HUB_PAGES.includes(startupPage) && !['fin','meetups','programs','poster','admin'].includes(startupPage) ? startupPage : 'home', undefined, false);

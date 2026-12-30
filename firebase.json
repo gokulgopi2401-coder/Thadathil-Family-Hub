@@ -8,7 +8,7 @@
   },
   "hosting": {
     "public": ".",
-    "ignore": ["firebase.json", "firestore.rules", "storage.rules", "README.md", "SECURITY-IMPLEMENTATION-STATUS.md", "**/.*", "**/node_modules/**", "**/gha-creds-*.json"],
+    "ignore": ["firebase.json", "firestore.rules", "storage.rules", "README.md", "SECURITY-IMPLEMENTATION-STATUS.md", "firebase-debug.log", "firestore-debug.log", "**/*-debug.log", "**/.*", "**/node_modules/**", "**/gha-creds-*.json"],
     "headers": [
       {
         "source": "**",
