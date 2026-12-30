@@ -1,6 +1,11 @@
 {
   "firestore": { "rules": "firestore.rules" },
   "storage": { "rules": "storage.rules" },
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
+  },
   "hosting": {
     "public": ".",
     "ignore": ["firebase.json", "firestore.rules", "storage.rules", "README.md", "SECURITY-IMPLEMENTATION-STATUS.md", "**/.*", "**/node_modules/**", "**/gha-creds-*.json"],
