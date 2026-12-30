@@ -1779,7 +1779,7 @@ body:not(.admin-mode):not(.committee-mode) #p-fin { display: none !important; }
 .login-dialog .end { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
 .login-error { color:#b3321f; font-weight:700; margin:0; }
 body:not(.admin-mode) .acts button[onclick*="del"],
-body:not(.admin-mode) .acts button[onclick*="openDlg"] { display:none !important; }
+body:not(.admin-mode) .acts button[onclick*="openDlg"]:not(.family-editor-action) { display:none !important; }
 
 
 /* Public visitors cannot see meetup, program or poster management features. */
