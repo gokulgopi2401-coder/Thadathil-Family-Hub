@@ -11,10 +11,10 @@ window.FIREBASE_CONFIG = localHost ? {
   messagingSenderId: '000000000000',
   appId: '1:000000000000:web:0000000000000000000000'
 } : {
-  apiKey: "REPLACE_WITH_FIREBASE_API_KEY",
-  authDomain: "REPLACE_WITH_PROJECT_ID.firebaseapp.com",
-  projectId: "REPLACE_WITH_PROJECT_ID",
-  storageBucket: "REPLACE_WITH_PROJECT_ID.firebasestorage.app",
-  messagingSenderId: "REPLACE_WITH_MESSAGING_SENDER_ID",
-  appId: "REPLACE_WITH_APP_ID"
+  apiKey: "AIzaSyAzNwkI6uB8jLURxaNLSmm7TtdO-nUU69w",
+  authDomain: "thadathil-family-hub.firebaseapp.com",
+  projectId: "thadathil-family-hub",
+  storageBucket: "thadathil-family-hub.firebasestorage.app",
+  messagingSenderId: "956351612096",
+  appId: "1:956351612096:web:8fe3e4e0f0d06e97af9925"
 };
