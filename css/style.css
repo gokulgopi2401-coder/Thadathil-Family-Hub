@@ -1493,6 +1493,50 @@ canvas {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* Keep the complete family tree inside the page width on every screen size. */
+.family-tree-board {
+  overflow-x: hidden;
+}
+.tree {
+  width: 100%;
+  min-width: 0;
+}
+.tree ul {
+  display: block;
+}
+.tree li,
+.tree > ul > li {
+  padding-top: 8px;
+  text-align: left;
+}
+.tree li::before,
+.tree li::after,
+.tree ul ul::before {
+  display: none;
+}
+.tree li:only-child {
+  padding-top: 0;
+}
+.tree > ul > li > ul {
+  display: block;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
+.tree li > ul {
+  margin: 8px 0 0 clamp(10px, 2vw, 22px);
+  padding: 0 0 0 clamp(10px, 2vw, 16px);
+  border-left: 2px solid var(--tl);
+}
+.tree > ul > li > ul > li {
+  padding-top: 8px;
+}
+.family-tree-root {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 640px) {
   .pf-top {
     grid-template-columns: 1fr;
