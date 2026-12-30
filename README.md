@@ -2,6 +2,10 @@
 
 Static HTML, CSS and JavaScript family community site with Firebase Authentication, Firestore, Storage and Hosting.
 
+Live Hosting URL: https://thadathil-family-hub.web.app  
+Firebase project: `thadathil-family-hub`  
+GitHub source: https://github.com/gokulgopi2401-coder/Thadathil-Family-Hub (`main`)
+
 ## Firebase data model
 
 - `hubUsers/{uid}`: name, email, phone, `role` and `status` (`pending`, `approved` or `rejected`). Admin status is also required as the Firebase custom claim `admin: true`.
@@ -76,16 +80,14 @@ firebase emulators:start --project demo-thadathil-family-hub
 
 Open the Hosting emulator at `http://127.0.0.1:5000`. Local emulator data is separate from the live family database. The Firebase Emulator Suite uses Auth `9099`, Firestore `8080`, Storage `9199`, Hosting `5000`, and Emulator UI `4000`.
 
-On the public Firebase Hosting domain, the app uses the real Firebase Web App settings from `firebase-config.js`. Only approved family members can read family records and photos; committee members and admins can access finance. Firestore and Storage rules apply to the local emulators too.
+On the public Firebase Hosting domain, the app uses the real Firebase Web App settings from `firebase-config.js`. Only approved family members can read family records; committee members and admins can access finance. Production Storage is currently unprovisioned, so live family photo uploads are disabled. Firestore and Storage rules apply to the local emulators too.
 
 ## GitHub deployment
 
-The workflow in `.github/workflows/firebase-hosting.yml` deploys the live Hosting site when `main` is updated. Before it can run:
+The workflow in `.github/workflows/firebase-hosting.yml` deploys the live Hosting site when `main` is updated. It currently skips deployment until these repository variables exist:
 
-1. Create or choose a GitHub repository and push this project to its `main` branch.
-2. Create the family Firebase project and configure Hosting, Auth, Firestore, Storage and the real Web App settings.
-3. Configure Google Workload Identity Federation to trust this repository and allow a dedicated deploy service account to deploy Firebase Hosting. Add these GitHub repository variables: `FIREBASE_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER` (full provider resource name), and `FIREBASE_DEPLOY_SERVICE_ACCOUNT` (service account email).
-4. Deploy Firestore rules separately from an authorized local Firebase CLI session with `firebase deploy --only firestore:rules`. Deploy Storage rules with `firebase deploy --only storage` after the bucket exists.
+1. Configure Google Workload Identity Federation to trust `gokulgopi2401-coder/Thadathil-Family-Hub` and allow a dedicated deploy service account to deploy Firebase Hosting. Add `FIREBASE_PROJECT_ID=thadathil-family-hub`, `GCP_WORKLOAD_IDENTITY_PROVIDER` (full provider resource name), and `FIREBASE_DEPLOY_SERVICE_ACCOUNT` (service account email) as repository variables.
+2. Deploy Firestore rules separately from an authorized local Firebase CLI session with `firebase deploy --only firestore:rules`. Deploy Storage rules with `firebase deploy --only storage` after the bucket exists.
 
 This workflow uses keyless GitHub Actions authentication. It does not put a service-account JSON key in the repository. It deploys Hosting only; it does not deploy rules or modify Auth users. It intentionally skips PR preview sites because Firebase Hosting previews use the project's real backend resources.
 

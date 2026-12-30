@@ -1,24 +1,22 @@
 # Security implementation status
 
-## Implemented in source
+## Live Firebase project
 
-- Firebase Email/Password sign-in, pending registration, password reset and admin approval UI.
-- Approved-user check before Firestore family data is loaded; in-memory family data is cleared on sign-out.
-- Firestore-backed family, member, committee, post, meetup, program, gallery and finance records.
-- Firebase Storage photo flow is implemented and emulator-ready. Production uploads are disabled until billing is authorized and the live bucket exists; photo reads use the authenticated Storage SDK rather than public download URLs.
-- Firestore rules restrict family content to approved reads and admin writes; finance access is restricted to approved committee members and admins.
-- Storage rules restrict reads to approved members and uploads to admins.
-- Hosting security headers and static asset cache headers.
-- Admin role management, access revocation and local legacy data import when Firestore is empty.
+- Project: `thadathil-family-hub`
+- Web App configuration is set in `firebase-config.js`.
+- Default Standard Firestore database is in Mumbai (`asia-south1`), with deletion protection enabled.
+- Firestore rules are deployed.
+- Firebase Hosting is live at `https://thadathil-family-hub.web.app`.
+- Source is pushed to `https://github.com/gokulgopi2401-coder/Thadathil-Family-Hub` on `main`.
+- Local Auth, Firestore and Storage emulators use the isolated `demo-thadathil-family-hub` ID on localhost.
 
-## Required before production
+## Before family sign-in is usable
 
-1. Set the real Firebase Web App configuration in `firebase-config.js`.
-2. Enable Email/Password Authentication, Firestore and Storage.
-3. Configure Storage bucket CORS for the final Hosting origins (instructions in `README.md`).
-4. Bootstrap the first administrator through a trusted Firebase Admin SDK environment and refresh that account's token.
-5. Deploy the Firestore and Storage rules and Hosting configuration to the intended project.
-6. Test guest, pending, member, committee and admin accounts, including direct Firestore/Storage requests and sign-out in a browser with previously loaded data.
-7. Use the admin import panel for legacy records still present in a browser, then confirm the migrated family data and photos. Public Drive-only gallery links are skipped.
+1. Enable the Email/Password provider in Firebase Authentication.
+2. Bootstrap the first admin with a trusted Firebase Admin SDK environment and refresh its token.
+3. Configure the GitHub Workload Identity Federation provider and repository variables. Until they are set, the GitHub Hosting workflow safely skips deployment. A manual Firebase CLI Hosting deploy is available.
+4. Storage remains intentionally unprovisioned. New Firebase Storage buckets require Blaze billing. Production photo upload controls stay disabled until billing is authorized and a bucket is created; local emulator photo flow remains available.
+5. Test guest, pending, member, committee and admin accounts, including direct Firestore/Storage requests and sign-out after loading data.
+6. If legacy records remain in a browser, use the admin import panel while the Firestore hub is empty. Public Drive-only gallery links are skipped.
 
-The source is not deploy-ready until the Firebase project, Web App config, bucket CORS and first admin are configured. The family has not yet supplied a project configuration, so no credentials or project ID are included here.
+The Hosting site is publicly reachable, but Firestore rules restrict family data to approved users. No authentication provider or first admin has been configured yet.
