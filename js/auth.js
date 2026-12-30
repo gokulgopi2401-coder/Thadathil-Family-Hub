@@ -4,6 +4,7 @@
   const config = window.FIREBASE_CONFIG || {};
   const configured = window.USE_FIREBASE_EMULATORS || (config.apiKey && !String(config.apiKey).startsWith('REPLACE_') && config.projectId && !String(config.projectId).startsWith('REPLACE_'));
   let auth, db, currentUser = null, currentProfile = null, creatingAccount = false;
+  let authGeneration = 0, signedOutNotice = null;
   window.HUB_ROLE = 'guest';
   window.HUB_AUTH_READY = false;
 
@@ -27,27 +28,35 @@
 
   async function onAuth(user) {
     if (creatingAccount) return;
+    const generation = ++authGeneration;
     currentUser = user;
     if (!user) {
       window.clearHubData?.();
       currentProfile = null; applyRole('guest'); showGate(true);
-      status('Sign in with your approved family account.');
+      const notice = signedOutNotice;
+      signedOutNotice = null;
+      status(notice?.message || 'Sign in with your approved family account.', !!notice?.error);
       window.HUB_AUTH_READY = true; return;
     }
     try {
       const snap = await db.collection('hubUsers').doc(user.uid).get();
+      if (generation !== authGeneration) return;
       if (!snap.exists) throw new Error('Your account profile is missing. Contact the administrator.');
       currentProfile = snap.data();
       if (currentProfile.status !== 'approved') {
+        const profileStatus = currentProfile.status;
+        signedOutNotice = {
+          message: profileStatus === 'rejected' ? 'Your registration was not approved. Contact the administrator.' : 'Your registration is awaiting administrator approval.',
+          error: true
+        };
         await auth.signOut();
-        showGate(true);
-        status(currentProfile.status === 'rejected' ? 'Your registration was not approved. Contact the administrator.' : 'Your registration is awaiting administrator approval.', true);
-        window.HUB_AUTH_READY = true; return;
+        return;
       }
       const role = ['admin','committee','member'].includes(currentProfile.role) ? currentProfile.role : 'member';
       applyRole(role);
       if (typeof window.loadHubData !== 'function') throw new Error('Family data service did not start. Reload the page and try again.');
-      await window.loadHubData();
+      const loaded = await window.loadHubData(() => generation === authGeneration && auth.currentUser?.uid === user.uid);
+      if (!loaded || generation !== authGeneration || auth.currentUser?.uid !== user.uid) return;
       showGate(false);
       status(`Welcome, ${currentProfile.name || user.email}. Access: ${currentProfile.role || 'member'}.`);
       if (window.HUB_ROLE === 'admin') {
@@ -55,27 +64,33 @@
         window.go?.('admin');
       }
     } catch (err) {
-      await auth.signOut().catch(() => {}); showGate(true); status(err.message || 'Unable to verify your membership.', true);
+      if (generation !== authGeneration) return;
+      const message = err.message || 'Unable to verify your membership.';
+      signedOutNotice = {message, error: true};
+      await auth.signOut().catch(() => {});
+      if (generation === authGeneration) { showGate(true); status(message, true); }
     }
     window.HUB_AUTH_READY = true;
   }
 
   async function loadPendingUsers() {
     const panel = $('#approval-panel'); if (!panel || window.HUB_ROLE !== 'admin') return;
+    const userId = currentUser?.uid;
     try {
       const [snap, users] = await Promise.all([
         db.collection('hubUsers').where('status', '==', 'pending').get(),
         db.collection('hubUsers').get()
       ]);
+      if (window.HUB_ROLE !== 'admin' || currentUser?.uid !== userId) return;
       panel.hidden = false;
       const requests = snap.empty ? '<p>No pending requests.</p>' : snap.docs.map(d => {
         const u = d.data();
-        return `<div class="approval-row"><span><b>${safe(u.name)}</b><small>${safe(u.email)} · ${safe(u.phone || 'No phone')}</small></span><select aria-label="Role for ${safe(u.name)}" data-role="${d.id}"><option value="member">Member</option><option value="committee">Committee</option></select><button class="btn s" data-approve="${d.id}">Approve</button><button class="btn g s" data-reject="${d.id}">Reject</button></div>`;
+        return `<div class="approval-row"><span><b>${safe(u.name)}</b><small>${safe(u.email)} · ${safe(u.phone || 'No phone')}</small></span><select aria-label="Role for ${safe(u.name)}" data-role="${d.id}"><option value="member">Member</option><option value="committee">Committee</option><option value="admin">Admin</option></select><button class="btn s" data-approve="${d.id}">Approve</button><button class="btn g s" data-reject="${d.id}">Reject</button></div>`;
       }).join('');
-      const managed = users.docs.filter(d => d.id !== currentUser.uid && d.data().status === 'approved' && d.data().role !== 'admin');
+      const managed = users.docs.filter(d => d.id !== currentUser.uid && d.data().status === 'approved');
       const userRows = managed.map(d => {
         const u = d.data();
-        return `<div class="approval-row"><span><b>${safe(u.name)}</b><small>${safe(u.email)} · Approved</small></span><select aria-label="Role for ${safe(u.name)}" data-user-role="${d.id}"><option value="member" ${u.role === 'member' ? 'selected' : ''}>Member</option><option value="committee" ${u.role === 'committee' ? 'selected' : ''}>Committee</option></select><select aria-label="Status for ${safe(u.name)}" data-user-status="${d.id}"><option value="approved">Approved</option><option value="rejected">Revoke access</option></select><button class="btn g s" data-user-save="${d.id}">Save</button></div>`;
+        return `<div class="approval-row"><span><b>${safe(u.name)}</b><small>${safe(u.email)} · Approved</small></span><select aria-label="Role for ${safe(u.name)}" data-user-role="${d.id}"><option value="member" ${u.role === 'member' ? 'selected' : ''}>Member</option><option value="committee" ${u.role === 'committee' ? 'selected' : ''}>Committee</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select><select aria-label="Status for ${safe(u.name)}" data-user-status="${d.id}"><option value="approved">Approved</option><option value="rejected">Revoke access</option></select><button class="btn g s" data-user-save="${d.id}">Save</button></div>`;
       }).join('');
       let legacyAvailable = false;
       try { legacyAvailable = !!localStorage.getItem('thadathil_hub_v2') && window.canImportLegacyHubData?.(); } catch (e) {}
@@ -99,9 +114,11 @@
       try {
         await db.collection('hubUsers').doc(cred.user.uid).set({ name, email: cred.user.email || email, phone, role: 'member', status: 'pending', createdAt: firebase.firestore.FieldValue.serverTimestamp() });
       } catch (error) {
-        await cred.user.delete().catch(() => {});
+        let cleanupFailed = false;
+        await cred.user.delete().catch(() => { cleanupFailed = true; });
         await auth.signOut().catch(() => {});
-        throw new Error('We could not save your membership request. Please try again or contact the administrator.');
+        if (cleanupFailed) throw new Error(`The membership profile could not be saved (${error.code || 'Firestore error'}), and the sign-up account could not be removed. Please contact the administrator before trying again.`);
+        throw new Error(`We could not save your membership request (${error.code || 'Firestore error'}). Please contact the administrator if this keeps happening.`);
       }
       await auth.signOut(); creatingAccount = false; status('Registration submitted. You can sign in after administrator approval.');
       $('#auth-login-tab')?.click();
@@ -146,12 +163,15 @@
     try { await auth.sendPasswordResetEmail(email); status('Password reset email sent.'); } catch (e) { status(authError(e), true); }
   });
   function authError(e) {
-    return ({'auth/invalid-credential':'Email or password is incorrect.','auth/email-already-in-use':'An account already exists for this email.','auth/weak-password':'Use a password with at least 6 characters.','auth/invalid-email':'Enter a valid email address.'})[e.code] || e.message || 'Authentication failed.';
+    if (e.code === 'auth/network-request-failed' && window.USE_FIREBASE_EMULATORS) return 'Local Firebase Auth is not running. Install Java, then start the Auth and Firestore emulators.';
+    if (e.code === 'auth/user-not-found' && window.USE_FIREBASE_EMULATORS) return 'No local account exists for this email yet. Select Register to create one in the emulator.';
+    return ({'auth/invalid-credential':'Email or password is incorrect.','auth/user-not-found':'Email or password is incorrect.','auth/email-already-in-use':'An account already exists for this email.','auth/weak-password':'Use a password with at least 6 characters.','auth/invalid-email':'Enter a valid email address.'})[e.code] || e.message || 'Authentication failed.';
   }
 
   if (!configured || !window.firebase) {
     showGate(true); status('Firebase is not configured yet. Add your Firebase Web App settings to firebase-config.js, then reload.', true);
-    $('#auth-submit')?.setAttribute('disabled', 'disabled'); window.HUB_AUTH_READY = true; return;
+    document.querySelectorAll('#auth-login-form button[type="submit"], #auth-register-form button[type="submit"]').forEach(button => { button.disabled = true; });
+    window.HUB_AUTH_READY = true; return;
   }
   firebase.initializeApp(config); auth = firebase.auth(); db = firebase.firestore();
   if (window.USE_FIREBASE_EMULATORS) {

@@ -1919,6 +1919,7 @@ body:not(.admin-mode) .p-cel { display: none !important; }
 .auth-card h1 { margin:0 0 8px; color:#123d2d; font:700 clamp(25px,4vw,32px)/1.15 Georgia,serif; }
 .auth-card > .mut { margin:0 0 22px; line-height:1.6; }
 .auth-card form { display:grid; gap:13px; }
+.auth-card form[hidden] { display:none; }
 .auth-card label { display:grid; gap:6px; color:#284235; font-size:13px; font-weight:700; }
 .auth-card input { width:100%; min-height:44px; padding:10px 12px; border:1px solid #d9dfd6; border-radius:10px; background:white; color:#20372c; font:inherit; }
 .auth-card input:focus { outline:3px solid rgba(14,77,56,.14); border-color:#0e4d38; }

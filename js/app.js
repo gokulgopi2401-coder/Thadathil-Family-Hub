@@ -112,7 +112,7 @@ function stable(value) {
     if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(',')}}`;
     return JSON.stringify(value);
 }
-async function loadHubData() {
+async function loadHubData(isCurrent = () => true) {
     const familySnap = await db.collection('family').doc('main').get();
     familyDocExists = familySnap.exists;
     const next = def();
@@ -122,6 +122,7 @@ async function loadHubData() {
         const snap = await db.collection(DOC_COLLECTIONS[key]).get();
         next[key] = await Promise.all(snap.docs.map(async d => hydrateRecord({...d.data(), id:d.id})));
     }
+    if (!isCurrent()) return false;
     S = next;
     lastSaved.clear();
     for (const key of Object.keys(DOC_COLLECTIONS)) for (const item of S[key]) lastSaved.set(`${key}/${item.id}`, stable(await prepareRecord(item)));

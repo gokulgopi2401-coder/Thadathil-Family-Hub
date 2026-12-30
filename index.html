@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&family=Playfair+Display:wght@600;800&family=Nunito+Sans:wght@400;600;700;800&family=Great+Vibes&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=auth-layout-2">
     <meta name="theme-color" content="#0e4d38">
 </head>
 
@@ -832,6 +832,7 @@
             <h1>Welcome to the Family Hub</h1>
             <p class="mut">Sign in with an approved family account, or request membership.</p>
             <div class="auth-tabs"><button type="button" id="auth-login-tab" class="active">Sign in</button><button type="button" id="auth-register-tab">Register</button></div>
+            <p id="auth-message" class="auth-message" role="status">Checking your session…</p>
             <form id="auth-login-form">
                 <label>Email address<input id="auth-email" name="email" type="email" autocomplete="username" required></label>
                 <label>Password<input name="password" type="password" autocomplete="current-password" minlength="6" required></label>
@@ -846,7 +847,6 @@
                 <button class="btn auth-submit" type="submit">Request membership</button>
                 <p class="auth-hint">Your account remains pending until an administrator approves it.</p>
             </form>
-            <p id="auth-message" class="auth-message" role="status">Checking your session…</p>
         </div>
     </section>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
