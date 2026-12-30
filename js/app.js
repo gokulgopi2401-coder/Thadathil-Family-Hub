@@ -921,8 +921,14 @@ function rFamily() {
             if (node) nodes.push(node);
         });
 
+    const linkedChildren = S.members.filter(member => byId(member.father) || byId(member.mother)).length;
+    const treeHint = ADMIN_MODE && !linkedChildren
+        ? 'No parent links are saved yet. Open Admin → Connect the family tree to preview and apply the diagram links.'
+        : ADMIN_MODE
+            ? `${linkedChildren} member${linkedChildren === 1 ? '' : 's'} linked to parent records. Some diagram links still need confirmation.`
+            : 'One family tree · Click any member to open their profile';
     $('#tree').innerHTML = S.members.length
-        ? `<div class="card family-tree-board"><div class="tree"><ul><li><div class="family-tree-root">${esc(f.name || 'Our Family')}<small>${S.members.length} family member${S.members.length === 1 ? '' : 's'}</small></div><ul>${nodes.join('')}</ul></li></ul></div><p class="tree-hint">One family tree · Click any member to open their profile</p></div>`
+        ? `<div class="card family-tree-board"><div class="tree"><ul><li><div class="family-tree-root">${esc(f.name || 'Our Family')}<small>${S.members.length} family member${S.members.length === 1 ? '' : 's'}</small></div><ul>${nodes.join('')}</ul></li></ul></div><p class="tree-hint">${esc(treeHint)}</p></div>`
         : empty('Add family members and connect their father, mother and spouse to build the family tree.');
     const gf = $('#gen-f').value,
         l = S.members.filter(m => !gf || String(m.gen) === gf).sort((a, b) => (a.gen - b.gen) || a.name.localeCompare(b.name));
