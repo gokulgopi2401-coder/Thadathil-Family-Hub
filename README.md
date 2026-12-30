@@ -8,7 +8,7 @@ GitHub source: https://github.com/gokulgopi2401-coder/Thadathil-Family-Hub (`mai
 
 ## Firebase data model
 
-- `hubUsers/{uid}`: name, email, phone, `role` and `status` (`pending`, `approved` or `rejected`). Admin status is also required as the Firebase custom claim `admin: true`.
+- `hubUsers/{uid}`: name, email, phone, `role` and `status` (`pending`, `approved` or `rejected`). This Firestore profile is the source of truth for roles and approval.
 - `family/main`: family name, story, theme and Storage paths for its logo and banner.
 - `members`, `committees`, `posts`, `meetups`, `programs`, `gallery`: one document per item, with the document ID also used as its `id` field by the UI.
 - `finance`: one document per financial entry. Reads and writes are limited by rules to approved committee users and admins.
@@ -38,18 +38,7 @@ The app loads shared records from Firestore after it verifies the signed-in prof
 
    Save this as `storage.cors.json` outside the public site folder or in a private setup location, then run `gsutil cors set storage.cors.json gs://PROJECT_ID.firebasestorage.app` (use the exact bucket name shown in Firebase Console).
 
-7. Create the first Auth user, then assign its custom claim and profile from a trusted Admin SDK environment. Never place Admin SDK credentials in this website:
-
-   ```js
-   await admin.auth().setCustomUserClaims(uid, { admin: true });
-   await admin.firestore().collection('hubUsers').doc(uid).set({
-     name: 'Family Administrator', email: 'ADMIN_EMAIL', phone: '',
-     role: 'admin', status: 'approved',
-     createdAt: admin.firestore.FieldValue.serverTimestamp()
-   });
-   ```
-
-   Sign out and back in after setting the claim so Firebase refreshes the ID token.
+7. Create the first Auth user from the website registration form. In Firebase Console, open Authentication > Users and copy that user's UID. Then open Firestore Database > Data > `hubUsers` > the document whose ID matches the UID, and set `role` to `admin` and `status` to `approved`. If that profile document does not exist yet, create it with the same UID and fields `name`, `email`, `phone`, `role: "admin"`, `status: "approved"`, and `createdAt` (timestamp). This one-time setup must be done by a Firebase project owner or another account with Firestore data access. Afterward, admins can approve registrations in the website. Never let users set their own role from the website.
 
 8. Test locally with `firebase emulators:start` after configuring the Emulator Suite, or serve the folder using Firebase Hosting preview. Then deploy:
 
@@ -63,8 +52,8 @@ The app loads shared records from Firestore after it verifies the signed-in prof
 - Pending registrations have no access to family records. An admin approves or rejects them from the panel.
 - Approved members can read family, member, committee, meetup, program and gallery content and private photos.
 - Approved committee members and admins can read and write finance entries.
-- Admin UI uses a role profile, but Firestore and Storage enforce access independently. Admin rules require the custom claim.
-- Most shared content writes and all photo uploads require an admin custom claim.
+- Firestore and Storage rules enforce permissions using the approved `hubUsers/{uid}` profile. Users can create only their own pending member profile; only an existing admin can update profiles, so users cannot promote themselves.
+- Most shared content writes and all photo uploads require an approved profile with `role: "admin"`.
 
 ## Existing browser data
 

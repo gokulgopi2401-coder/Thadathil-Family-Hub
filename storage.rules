@@ -5,7 +5,7 @@ service firebase.storage {
     function profileExists() { return signedIn() && firestore.exists(/databases/(default)/documents/hubUsers/$(request.auth.uid)); }
     function profile() { return firestore.get(/databases/(default)/documents/hubUsers/$(request.auth.uid)).data; }
     function approved() { return profileExists() && profile().status == 'approved'; }
-    function admin() { return signedIn() && request.auth.token.admin == true; }
+    function admin() { return approved() && profile().role == 'admin'; }
     match /family-media/{allPaths=**} {
       allow read: if approved();
       allow write: if admin() && request.resource.size < 15 * 1024 * 1024

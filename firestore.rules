@@ -5,7 +5,7 @@ service cloud.firestore {
     function profileExists() { return signedIn() && exists(/databases/$(database)/documents/hubUsers/$(request.auth.uid)); }
     function userDoc() { return get(/databases/$(database)/documents/hubUsers/$(request.auth.uid)).data; }
     function approved() { return profileExists() && userDoc().status == 'approved'; }
-    function admin() { return signedIn() && request.auth.token.admin == true; }
+    function admin() { return approved() && userDoc().role == 'admin'; }
     function committee() { return approved() && userDoc().role == 'committee'; }
     function financeReader() { return admin() || committee(); }
 

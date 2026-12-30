@@ -44,9 +44,7 @@
         status(currentProfile.status === 'rejected' ? 'Your registration was not approved. Contact the administrator.' : 'Your registration is awaiting administrator approval.', true);
         window.HUB_AUTH_READY = true; return;
       }
-      const token = await user.getIdTokenResult();
-      const profileRole = ['admin','committee','member'].includes(currentProfile.role) ? currentProfile.role : 'member';
-      const role = profileRole === 'admin' && token.claims.admin !== true ? 'member' : profileRole;
+      const role = ['admin','committee','member'].includes(currentProfile.role) ? currentProfile.role : 'member';
       applyRole(role);
       if (typeof window.loadHubData !== 'function') throw new Error('Family data service did not start. Reload the page and try again.');
       await window.loadHubData();

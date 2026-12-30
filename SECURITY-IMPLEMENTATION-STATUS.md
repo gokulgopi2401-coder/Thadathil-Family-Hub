@@ -12,7 +12,7 @@
 
 ## Before family sign-in is usable
 
-1. Bootstrap the first admin with a trusted Firebase Admin SDK environment and refresh its token. Email/Password is now enabled.
+1. Register the first account on the website, then use Firebase Console to set that Auth user's matching `hubUsers/{uid}` Firestore profile to `role: "admin"` and `status: "approved"`. Only a Firebase project owner or account with Firestore data access can do this one-time bootstrap. Email/Password is enabled.
 2. Configure the GitHub Workload Identity Federation provider and repository variables. Until they are set, the GitHub Hosting workflow safely skips deployment. A manual Firebase CLI Hosting deploy is available.
 3. Storage remains intentionally unprovisioned. New Firebase Storage buckets require Blaze billing. Production photo upload controls stay disabled until billing is authorized and a bucket is created; local emulator photo flow remains available.
 4. Test guest, pending, member, committee and admin accounts, including direct Firestore/Storage requests and sign-out after loading data.
