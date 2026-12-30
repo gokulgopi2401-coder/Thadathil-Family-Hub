@@ -563,15 +563,27 @@ function openDlg(k, id) {
     });
     const it = k === 'family' ? S.family : id ? S[COL[k]].find(x => x.id === id) : {};
     const selectedSpouseIds = Array.isArray(it.spouseIds) && it.spouseIds.length ? it.spouseIds : (it.spouseId ? [it.spouseId] : []);
+    const selectedChildIds = k === 'member' && it.id ? kidsOf(it).map(child => child.id) : [];
     const spousePicker = $('#spouse-picker', f);
     if (spousePicker) {
         spousePicker.innerHTML = SRC.members().filter(([memberId]) => !(id && memberId === id)).map(([memberId, label]) =>
             `<label class="spouse-option"><input type="checkbox" name="spouseIds" value="${esc(memberId)}" ${selectedSpouseIds.includes(memberId) ? 'checked' : ''}><span>${esc(label)}</span></label>`
         ).join('') || '<p class="mut">Add other family members before linking spouses.</p>';
     }
+    const childrenPicker = $('#children-picker', f);
+    if (childrenPicker) {
+        childrenPicker.innerHTML = SRC.members().filter(([memberId]) => !(id && memberId === id)).map(([memberId, label]) =>
+            `<label class="children-option"><input type="checkbox" name="childIds" value="${esc(memberId)}" ${selectedChildIds.includes(memberId) ? 'checked' : ''}><span>${esc(label)}</span></label>`
+        ).join('') || '<p class="mut">Add family member records before linking children.</p>';
+        const existingRole = selectedChildIds.map(childId => byId(childId)).map(child => child?.father === id ? 'father' : child?.mother === id ? 'mother' : '').find(Boolean);
+        const role = existingRole || (it.gender === 'Female' ? 'mother' : 'father');
+        const roleSelect = f.elements.namedItem('childParentRole');
+        if (roleSelect) roleSelect.value = role;
+    }
     for (const el of f.elements) {
         if (!el.name) continue;
         if (el.name === 'spouseIds') el.checked = selectedSpouseIds.includes(el.value);
+        else if (el.name === 'childIds') el.checked = selectedChildIds.includes(el.value);
         else if (el.type === 'checkbox') el.checked = !!it[el.name];
         else el.value = it[el.name] ?? (el.tagName === 'SELECT' ? el.value : '')
     }
@@ -605,9 +617,11 @@ document.addEventListener('click', e => {
     if (e.target.matches('[data-close]')) e.target.closest('dialog').close()
 });
 document.addEventListener('input', e => {
-    if (e.target.id !== 'spouse-search') return;
+    if (!['spouse-search','children-search'].includes(e.target.id)) return;
     const query = e.target.value.trim().toLowerCase();
-    $$('.spouse-option', $('#spouse-picker')).forEach(option => {
+    const selector = e.target.id === 'spouse-search' ? '.spouse-option' : '.children-option';
+    const container = e.target.id === 'spouse-search' ? $('#spouse-picker') : $('#children-picker');
+    $$(selector, container).forEach(option => {
         option.hidden = !option.textContent.toLowerCase().includes(query);
     });
 });
@@ -642,6 +656,10 @@ document.addEventListener('submit', e => {
             if (el.checked) (d.spouseIds ||= []).push(el.value);
             continue;
         }
+        if (el.name === 'childIds') {
+            if (el.checked) (d.childIds ||= []).push(el.value);
+            continue;
+        }
         d[el.name] = el.type === 'checkbox' ? el.checked : (el.tagName === 'SELECT' && el.multiple ? [...el.selectedOptions].map(option => option.value).filter(Boolean) : el.value)
     }
     const makePostCommitteeCurrent = k === 'post' && !!d.makeCurrent;
@@ -655,6 +673,11 @@ document.addEventListener('submit', e => {
         let it;
         const selectedSpouseIds = k === 'member' ? (Array.isArray(d.spouseIds) ? d.spouseIds : []) : null;
         const previousSpouseIds = k === 'member' && id ? linkedSpouseIds(byId(id)) : [];
+        const selectedChildIds = k === 'member' ? (Array.isArray(d.childIds) ? d.childIds : []) : null;
+        const parentRole = d.childParentRole === 'mother' ? 'mother' : 'father';
+        const previousChildIds = k === 'member' && id ? kidsOf(byId(id)).map(child => child.id) : [];
+        delete d.childIds;
+        delete d.childParentRole;
         if (id) {
             it = arr.find(x => x.id === id);
             if (!it) return;
@@ -666,7 +689,10 @@ document.addEventListener('submit', e => {
             };
             arr.push(it)
         }
-        if (k === 'member') syncSpouseLinks(it, selectedSpouseIds, previousSpouseIds);
+        if (k === 'member') {
+            syncSpouseLinks(it, selectedSpouseIds, previousSpouseIds);
+            syncChildLinks(it, selectedChildIds, previousChildIds, parentRole);
+        }
         if (k === 'post' && makePostCommitteeCurrent) {
             const selectedCommittee = S.committees.find(committee => committee.id === it.cid);
             if (selectedCommittee) {
@@ -937,6 +963,25 @@ function syncSpouseLinks(member, selectedIds, previousIds = []) {
 function kidsOf(m) {
     // A child belongs to the parent/couple node if either parent is linked.
     return S.members.filter(c => c.id !== m.id && (c.father === m.id || c.mother === m.id));
+}
+
+function syncChildLinks(member, selectedIds, previousIds = [], parentRole = 'father') {
+    const nextIds = [...new Set((selectedIds || []).filter(childId => childId && childId !== member.id && !!byId(childId)))];
+    const oldIds = [...new Set([...(previousIds || []), ...kidsOf(member).map(child => child.id)])];
+    oldIds.filter(childId => !nextIds.includes(childId)).forEach(childId => {
+        const child = byId(childId);
+        if (!child) return;
+        if (child.father === member.id) child.father = '';
+        if (child.mother === member.id) child.mother = '';
+    });
+    const role = parentRole === 'mother' ? 'mother' : 'father';
+    const otherRole = role === 'father' ? 'mother' : 'father';
+    nextIds.forEach(childId => {
+        const child = byId(childId);
+        if (!child) return;
+        if (child[otherRole] === member.id) child[otherRole] = '';
+        child[role] = member.id;
+    });
 }
 
 function tnode(m, d = 0, seen = new Set()) {

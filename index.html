@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&family=Playfair+Display:wght@600;800&family=Nunito+Sans:wght@400;600;700;800&family=Great+Vibes&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=committee-family-edit-1">
+    <link rel="stylesheet" href="css/style.css?v=children-editor-1">
     <meta name="theme-color" content="#0e4d38">
 </head>
 
@@ -593,6 +593,15 @@
                 <label>Mother
                     <select name="mother" data-src="members" data-blank="— not in list —"></select>
                 </label>
+                <div class="w children-field">
+                    <span class="field-label">Children (sons and daughters)</span>
+                    <label class="children-role">Link selected children as this member's
+                        <select name="childParentRole"><option value="father">Father</option><option value="mother">Mother</option></select>
+                    </label>
+                    <input id="children-search" type="search" placeholder="Search family members to add as children..." autocomplete="off">
+                    <div id="children-picker" class="children-picker"></div>
+                    <small class="mut">Create each child as a family member first, then select their name here. This updates the family tree parent link.</small>
+                </div>
                 <div class="w spouse-field">
                     <span class="field-label">Spouse(s) (select all that apply)</span>
                     <input id="spouse-search" type="search" placeholder="Search family members..." autocomplete="off">
@@ -872,7 +881,7 @@
     <script src="firebase-config.js"></script>
     <script src="js/family-tree-seed.js?v=tree-links-1"></script>
     <script src="js/auth.js?v=tree-links-1"></script>
-    <script src="js/app.js?v=committee-save-fix-1"></script>
+    <script src="js/app.js?v=children-editor-1"></script>
 </body>
 
 </html>
