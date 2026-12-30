@@ -504,7 +504,9 @@ function celebs() {
     return o.sort((a, b) => a.days - b.days)
 }
 const empty = t => `<div class="empty">${t}</div>`;
-const acts = (k, id, extra = '') => `<div class="acts">${extra}<button class="btn g s" onclick="openDlg('${k}','${id}')">Edit</button><button class="btn g s d" onclick="del('${k}','${id}')">Delete</button></div>`;
+const canEditRecord = k => ADMIN_MODE || window.HUB_ROLE === 'committee' && ['family','member','fin'].includes(k);
+const canDeleteRecord = k => ADMIN_MODE || window.HUB_ROLE === 'committee' && k === 'fin';
+const acts = (k, id, extra = '') => `<div class="acts">${extra}${canEditRecord(k) ? `<button class="btn g s family-editor-action" onclick="openDlg('${k}','${id}')">Edit</button>` : ''}${canDeleteRecord(k) ? `<button class="btn g s d" onclick="del('${k}','${id}')">Delete</button>` : ''}</div>`;
 
 /* ---------- navigation ---------- */
 function go(p, id, writeHash = true) {
@@ -536,7 +538,8 @@ const SRC = {
 };
 
 function openDlg(k, id) {
-    if (!ADMIN_MODE && !(k === 'fin' && window.HUB_ROLE === 'committee')) return alert('Administrator access is required to make changes.');
+    const committeeEdit = window.HUB_ROLE === 'committee' && (k === 'family' || (k === 'member' && !!id));
+    if (!ADMIN_MODE && !(k === 'fin' && window.HUB_ROLE === 'committee') && !committeeEdit) return alert('Administrator access is required to make changes.');
     const d = $('#d-' + k),
         f = $('form', d);
     f.reset();
@@ -567,6 +570,15 @@ function openDlg(k, id) {
         if (el.name === 'spouseIds') el.checked = selectedSpouseIds.includes(el.value);
         else if (el.type === 'checkbox') el.checked = !!it[el.name];
         else el.value = it[el.name] ?? (el.tagName === 'SELECT' ? el.value : '')
+    }
+    if (k === 'family' || k === 'member') {
+        const committeePrivateFields = k === 'family'
+            ? ['logo']
+            : ['gender','ann','dob','dod','edu','job','phone','whatsapp','place','email','address','branch','marital','sibs','about','photo','sphoto'];
+        committeePrivateFields.forEach(name => {
+            const field = f.elements.namedItem(name), label = field?.closest('label');
+            if (label) label.hidden = committeeEdit;
+        });
     }
     if (k === 'committee' && !id && !S.committees.some(committee => committee.cur)) {
         $('input[name="cur"]', f).checked = true;
@@ -614,9 +626,11 @@ document.addEventListener('change', async e => {
 document.addEventListener('submit', e => {
     const f = e.target.closest('form[data-k]');
     if (!f) return;
-    if (!ADMIN_MODE && !(f.dataset.k === 'fin' && window.HUB_ROLE === 'committee')) { e.preventDefault(); alert('Administrator access is required to make changes.'); return; }
+    const formKind = f.dataset.k;
+    const committeeEdit = window.HUB_ROLE === 'committee' && (formKind === 'family' || (formKind === 'member' && !!f.elements.id?.value));
+    if (!ADMIN_MODE && !(formKind === 'fin' && window.HUB_ROLE === 'committee') && !committeeEdit) { e.preventDefault(); alert('Administrator access is required to make changes.'); return; }
     e.preventDefault();
-    const k = f.dataset.k,
+    const k = formKind,
         d = {};
     for (const el of f.elements) {
         if (!el.name || el.type === 'file') continue;
@@ -1010,7 +1024,7 @@ function rProfile() {
     const kids = kidsOf(m), grandkids = kids.flatMap(k => kidsOf(k)).filter((x,i,a) => a.findIndex(y => y.id === x.id) === i);
     const dl = (label, value) => value ? `<div><small>${label}</small><b>${value}</b></div>` : '';
     const personal = ADMIN_MODE ? `<div class="card dl profile-details" style="margin-top:16px">${dl('Date of birth',fmtD(m.dob))}${dl('DOB entry needing review',esc(m.dobRaw))}${dl('Age / lifespan',m.dob ? (m.dod ? 'Lived '+age(m)+' years' : 'Age '+age(m)) : '')}${dl('Date of death',fmtD(m.dod))}${dl('Death date entry needing review',esc(m.dodRaw))}${dl('Gender',esc(m.gender))}${dl('Marital status',esc(m.marital))}${dl('Education',esc(m.edu))}${dl('Occupation',esc(m.job))}${dl('Phone',esc(m.phone))}${dl('WhatsApp',esc(m.whatsapp))}${dl('Email',esc(m.email))}${dl('Place',esc(m.place))}${dl('Full address',esc(m.address))}${dl('Family branch',esc(m.branch))}${dl('Wedding anniversary',fmtD(m.ann))}${dl('Anniversary entry needing review',esc(m.annRaw))}${dl('Other sibling details',esc(m.sibs))}</div>` : '';
-    el.innerHTML = `<div class="card pf-top">${m.photo?`<img class="pf-ph" src="${m.photo}" alt="${esc(m.name)}">`:`<div class="pf-ph ph">${esc((m.name||'?')[0]).toUpperCase()}</div>`}<div><span class="tag">Generation ${esc(m.gen)}</span>${m.dod?' <span class="tag mute">In loving memory</span>':''}<h2 style="margin:6px 0">${esc(m.name)}</h2>${ADMIN_MODE && m.about?`<p>${esc(m.about)}</p>`:''}<div class="acts"><button class="btn g s" onclick="openDlg('member','${m.id}')">Edit full details</button>${ADMIN_MODE && m.dob&&!m.dod?`<button class="btn g s" onclick="toPoster('birthday','${m.id}')">Birthday poster</button>`:''}${ADMIN_MODE && m.ann?`<button class="btn g s" onclick="toPoster('anniversary','${m.id}')">Anniversary poster</button>`:''}</div></div></div>
+    el.innerHTML = `<div class="card pf-top">${m.photo?`<img class="pf-ph" src="${m.photo}" alt="${esc(m.name)}">`:`<div class="pf-ph ph">${esc((m.name||'?')[0]).toUpperCase()}</div>`}<div><span class="tag">Generation ${esc(m.gen)}</span>${m.dod?' <span class="tag mute">In loving memory</span>':''}<h2 style="margin:6px 0">${esc(m.name)}</h2>${ADMIN_MODE && m.about?`<p>${esc(m.about)}</p>`:''}<div class="acts"><button class="btn g s family-editor-action" onclick="openDlg('member','${m.id}')">Edit family details</button>${ADMIN_MODE && m.dob&&!m.dod?`<button class="btn g s" onclick="toPoster('birthday','${m.id}')">Birthday poster</button>`:''}${ADMIN_MODE && m.ann?`<button class="btn g s" onclick="toPoster('anniversary','${m.id}')">Anniversary poster</button>`:''}</div></div></div>
     ${personal}
     <div class="card" style="margin-top:16px"><h3>Immediate family</h3><div class="kv"><span>Father</span><b>${f?ch([f]):'—'}</b></div><div class="kv"><span>Mother</span><b>${mo?ch([mo]):'—'}</b></div><div class="kv"><span>${spouses.length + (m.spouse && !spouses.some(sp => sp.name === m.spouse) ? 1 : 0) > 1 ? 'Spouses' : 'Spouse'}</span><b>${spouses.length ? ch(spouses) + (m.spouse && !spouses.some(sp => sp.name === m.spouse) ? ' ' + esc(m.spouse) : '') : (esc(m.spouse)||'—')}</b></div><div class="kv"><span>Children</span><b>${ch(kids)}</b></div><div class="kv"><span>Siblings</span><b>${ch(sib)}</b></div><div class="kv"><span>Grandchildren</span><b>${ch(grandkids)}</b></div></div>
     <div class="card" style="margin-top:16px"><h3>Grandparents</h3>${gp.length?gp.map(([g,t])=>`<div class="kv"><span>${t}</span><b>${ch([g])}</b></div>`).join(''):'<p class="mut">Add this member’s parents and their parents to show grandparents automatically.</p>'}</div>`;

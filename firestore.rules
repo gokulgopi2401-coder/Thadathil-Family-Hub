@@ -26,7 +26,9 @@ service cloud.firestore {
     // Family website data is visible only to approved members.
     match /family/{doc=**} {
       allow read: if approved();
-      allow write: if admin();
+      allow create, delete: if admin();
+      allow update: if admin() || (committee()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','tagline','story','est','by','handle']));
     }
     // The legacy collection may contain sensitive records. Keep it admin-only
     // while records are moved into the split public/private collections.
@@ -36,7 +38,9 @@ service cloud.firestore {
     }
     match /familyMembers/{doc=**} {
       allow read: if approved();
-      allow write: if admin();
+      allow create, delete: if admin();
+      allow update: if admin() || (committee()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','gen','father','mother','spouse','spouseId','spouseIds']));
     }
     match /memberPrivate/{doc=**} {
       allow read, write: if admin();

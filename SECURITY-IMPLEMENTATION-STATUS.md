@@ -10,6 +10,12 @@
 - Source is pushed to `https://github.com/gokulgopi2401-coder/Thadathil-Family-Hub` on `main`.
 - Local Auth, Firestore and Storage emulators use the isolated `demo-thadathil-family-hub` ID on localhost.
 
+## Committee edit access
+
+- Approved committee members can update family story and basic family information, plus member names, generations and relationships.
+- Member private details, profile photos, membership and role management, and non-finance administrative sections remain admin-only.
+- These limits are enforced by Firestore rules as well as the interface.
+
 ## Before family sign-in is usable
 
 1. Register the first account on the website, then use Firebase Console to set that Auth user's matching `hubUsers/{uid}` Firestore profile to `role: "admin"` and `status: "approved"`. Only a Firebase project owner or account with Firestore data access can do this one-time bootstrap. Email/Password is enabled.
