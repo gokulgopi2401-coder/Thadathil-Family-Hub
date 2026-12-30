@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;500;600;700&family=Playfair+Display:wght@600;800&family=Nunito+Sans:wght@400;600;700;800&family=Great+Vibes&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=family-mobile-tree-1">
+    <link rel="stylesheet" href="css/style.css?v=committee-current-post-2">
     <meta name="theme-color" content="#0e4d38">
 </head>
 
@@ -679,6 +679,9 @@
                 <label class="w">Committee
                     <select name="cid" data-src="committees" data-blank="Select a committee" required></select>
                 </label>
+                <label class="w chk" data-post-current hidden>
+                    <input type="checkbox" name="makeCurrent"> Make this the current committee
+                </label>
                 <label>Post
                     <input name="role" list="dl-committee-roles" required placeholder="President, Vice President...">
                 </label>
@@ -861,7 +864,7 @@
     <script src="firebase-config.js"></script>
     <script src="js/family-tree-seed.js?v=tree-links-1"></script>
     <script src="js/auth.js?v=tree-links-1"></script>
-    <script src="js/app.js?v=committee-current-post-1"></script>
+    <script src="js/app.js?v=committee-current-post-2"></script>
 </body>
 
 </html>

@@ -548,6 +548,7 @@ function openDlg(k, id) {
     if (k === 'post' && !id) {
         const current = S.committees.find(committee => committee.cur);
         if (current) $('select[name="cid"]', f).value = current.id;
+        else if (S.committees.length === 1) $('select[name="cid"]', f).value = S.committees[0].id;
     }
     $$('datalist', f).forEach(l => {
         const values = l.id === 'dl-mem' ? S.members.map(m => m.name) : l.id === 'dl-committee-roles' ? [...new Set(STANDARD_COMMITTEE_ROLES)] : [...new Set(S.gallery.map(g => g.album))];
@@ -566,6 +567,16 @@ function openDlg(k, id) {
         if (el.name === 'spouseIds') el.checked = selectedSpouseIds.includes(el.value);
         else if (el.type === 'checkbox') el.checked = !!it[el.name];
         else el.value = it[el.name] ?? (el.tagName === 'SELECT' ? el.value : '')
+    }
+    if (k === 'committee' && !id && !S.committees.some(committee => committee.cur)) {
+        $('input[name="cur"]', f).checked = true;
+    }
+    if (k === 'post') {
+        const current = S.committees.find(committee => committee.cur);
+        const selectedId = $('select[name="cid"]', f).value;
+        const setCurrent = $('[data-post-current]', f);
+        setCurrent.hidden = !selectedId || current?.id === selectedId;
+        $('input[name="makeCurrent"]', f).checked = !current && S.committees.length === 1 && !!selectedId;
     }
     $$('.pv', f).forEach(p => {
         const v = it[p.dataset.f];
@@ -586,6 +597,12 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
     const t = e.target;
+    if (t.matches('select[name="cid"]') && t.form?.dataset.k === 'post') {
+        const current = S.committees.find(committee => committee.cur);
+        const setCurrent = $('[data-post-current]', t.form);
+        setCurrent.hidden = !t.value || current?.id === t.value;
+        if (current?.id !== t.value && S.committees.length !== 1) $('input[name="makeCurrent"]', t.form).checked = false;
+    }
     if (t.matches('input[data-to]') && t.files[0]) {
         const f = t.form,
             v = await shrink(t.files[0], +t.dataset.max || 600, .82, !!t.dataset.sq);
@@ -609,6 +626,8 @@ document.addEventListener('submit', e => {
         }
         d[el.name] = el.type === 'checkbox' ? el.checked : (el.tagName === 'SELECT' && el.multiple ? [...el.selectedOptions].map(option => option.value).filter(Boolean) : el.value)
     }
+    const makePostCommitteeCurrent = k === 'post' && !!d.makeCurrent;
+    delete d.makeCurrent;
     $$('input[type="file"][data-to]', f).forEach(input => { if (input.files?.length) d[`${input.dataset.to}Path`] = ''; });
     if (k === 'family') Object.assign(S.family, d);
     else {
@@ -630,6 +649,13 @@ document.addEventListener('submit', e => {
             arr.push(it)
         }
         if (k === 'member') syncSpouseLinks(it, selectedSpouseIds, previousSpouseIds);
+        if (k === 'post' && makePostCommitteeCurrent) {
+            const selectedCommittee = S.committees.find(committee => committee.id === it.cid);
+            if (selectedCommittee) {
+                S.committees.forEach(committee => { committee.cur = committee.id === selectedCommittee.id; });
+                addMissingStandardPosts(selectedCommittee);
+            }
+        }
         if (k === 'committee' && it.cur) {
             S.committees.forEach(c => { if (c !== it) c.cur = false; });
             if (!S.posts.some(post => post.cid === it.id)) {
@@ -660,10 +686,7 @@ function del(k, id) {
     else renderAll()
 }
 
-function addStandardCommitteePosts() {
-    if (window.HUB_ROLE !== 'admin') return alert('Administrator access is required to add committee posts.');
-    const current = S.committees.find(c => c.cur);
-    if (!current) return alert('Create a committee and mark it current first.');
+function addMissingStandardPosts(current) {
     const existingCounts = new Map();
     S.posts.filter(post => post.cid === current.id).forEach(post => {
         const role = String(post.role || '').trim().toLowerCase();
@@ -681,6 +704,14 @@ function addStandardCommitteePosts() {
             added.push(role);
         }
     }
+    return added;
+}
+
+function addStandardCommitteePosts() {
+    if (window.HUB_ROLE !== 'admin') return alert('Administrator access is required to add committee posts.');
+    const current = S.committees.find(c => c.cur);
+    if (!current) return alert('Create a committee and mark it current first.');
+    const added = addMissingStandardPosts(current);
     if (!added.length) return alert('All six standard committee positions already exist. Edit a post to assign its member.');
     save();
     renderAll();

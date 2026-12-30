@@ -597,6 +597,9 @@ input[type="file"]::file-selector-button {
   align-self: end;
   padding-bottom: 10px;
 }
+[data-post-current][hidden] {
+  display: none;
+}
 .chk input {
   width: auto;
 }
